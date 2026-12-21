@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [main]
+    tags: ['v*']
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -68,7 +69,7 @@ jobs:
           path: artifacts/test-results
           if-no-files-found: ignore
 
-      - name: Publish build release
+      - name: Publish build pre-release (main)
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -81,4 +82,15 @@ jobs:
             --target "$SHA" \
             --title "Shared libraries build ${{ github.run_number }}" \
             --prerelease \
-            --notes "Автоматическая сборка из ветки main. Коммит: $SHA. Запуск: $RUN_URL"
+            --notes "Automated build from the main branch. Commit: $SHA. Run: $RUN_URL"
+
+      - name: Publish stable release (version tag)
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" artifacts/packages/*.nupkg \
+            --title "TrustTunnel UI shared libraries $TAG" \
+            --generate-notes

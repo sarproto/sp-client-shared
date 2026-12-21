@@ -19,14 +19,14 @@ public static class UpstreamSocksClient
             await stream.WriteAsync(new byte[] { Socks5.Version, 0x01, 0x00 }, timeout.Token).ConfigureAwait(false);
             var method = await Socks5Address.ReadExactAsync(stream, 2, timeout.Token).ConfigureAwait(false);
             if (method[0] != Socks5.Version || method[1] != 0x00)
-                throw new Socks5Exception("Локальный SOCKS-движок отклонил авторизацию");
+                throw new Socks5Exception("The local SOCKS engine rejected authentication");
 
             var request = BuildConnectRequest(target);
             await stream.WriteAsync(request, timeout.Token).ConfigureAwait(false);
             var reply = await Socks5Address.ReadExactAsync(stream, 3, timeout.Token).ConfigureAwait(false);
-            if (reply[0] != Socks5.Version) throw new Socks5Exception("Неверный ответ SOCKS-движка");
+            if (reply[0] != Socks5.Version) throw new Socks5Exception("Invalid response from the SOCKS engine");
             if (reply[1] != Socks5.ReplySucceeded)
-                throw new Socks5Exception($"Движок не открыл соединение (код {reply[1]})");
+                throw new Socks5Exception($"The engine did not open the connection (code {reply[1]})");
             await Socks5Address.ReadAsync(stream, timeout.Token).ConfigureAwait(false);
             return client;
         }
@@ -49,12 +49,12 @@ public static class UpstreamSocksClient
             var stream = client.GetStream();
             await stream.WriteAsync(new byte[] { Socks5.Version, 0x01, 0x00 }, timeout.Token).ConfigureAwait(false);
             var method = await Socks5Address.ReadExactAsync(stream, 2, timeout.Token).ConfigureAwait(false);
-            if (method[1] != 0x00) throw new Socks5Exception("Локальный SOCKS-движок отклонил UDP-ассоциацию");
+            if (method[1] != 0x00) throw new Socks5Exception("The local SOCKS engine rejected the UDP association");
             await stream.WriteAsync(new byte[] { Socks5.Version, Socks5.CmdUdpAssociate, 0x00, 0x01, 0, 0, 0, 0, 0, 0 },
                 timeout.Token).ConfigureAwait(false);
             var reply = await Socks5Address.ReadExactAsync(stream, 3, timeout.Token).ConfigureAwait(false);
             if (reply[1] != Socks5.ReplySucceeded)
-                throw new Socks5Exception($"Движок не открыл UDP-ассоциацию (код {reply[1]})");
+                throw new Socks5Exception($"The engine did not open the UDP association (code {reply[1]})");
             var bound = await Socks5Address.ReadAsync(stream, timeout.Token).ConfigureAwait(false);
             _ = Task.Run(async () =>
             {
@@ -87,7 +87,7 @@ public static class UpstreamSocksClient
         if (target.Address == null)
         {
             var host = System.Text.Encoding.UTF8.GetBytes(target.Host);
-            if (host.Length > 255) throw new Socks5Exception("Слишком длинное доменное имя");
+            if (host.Length > 255) throw new Socks5Exception("Domain name is too long");
             ms.WriteByte(0x03);
             ms.WriteByte((byte)host.Length);
             ms.Write(host);

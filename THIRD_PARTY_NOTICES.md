@@ -1,8 +1,8 @@
 # Third-party notices
 
-Этот репозиторий содержит только портируемый код (`net10.0`) и не распространяет бинарные файлы
-движка. Бинарники официального клиента и Wintun поставляются в платформенных репозиториях
-(например, `ttui-client-windows`).
+This repository contains only portable code (`net10.0`) and does not distribute engine binaries.
+Binaries of the official client and Wintun are shipped in the platform repositories
+(for example, `ttui-client-windows`).
 
 ## Tomlyn
 

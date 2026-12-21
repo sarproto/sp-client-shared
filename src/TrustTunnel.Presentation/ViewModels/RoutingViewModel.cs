@@ -104,7 +104,7 @@ public sealed class RoutingViewModel : ObservableObject
 
     public bool HasRules => Rules.Count > 0;
     public bool IsEmpty => Rules.Count == 0;
-    public string RuleCountText => Rules.Count == 1 ? "1 правило" : $"{Rules.Count} правил";
+    public string RuleCountText => Rules.Count == 1 ? "1 rule" : $"{Rules.Count} rules";
     public int EnabledCount => Rules.Count(r => r.Enabled);
     public bool IsProxyMode => _state.Settings.Mode == ConnectionMode.Proxy;
 
@@ -161,7 +161,7 @@ public sealed class RoutingViewModel : ObservableObject
         _connection.State is ConnectionState.Connected or ConnectionState.Connecting;
 
     public string TunnelWarningText =>
-        "Режим TUN: официальный движок поддерживает только домены, IP/CIDR и порты — правила процессов, regex, ключевых слов и блокировки недоступны. Полный набор правил работает в Proxy-режиме. Изменения правил в TUN применяются после переподключения.";
+        "TUN mode: the official engine supports only domains, IP/CIDR and ports — process, regex, keyword and block rules are unavailable. The full rule set works in Proxy mode. Rule changes in TUN mode apply after reconnecting.";
 
     public string TestHost
     {
@@ -263,9 +263,9 @@ public sealed class RoutingViewModel : ObservableObject
         if (preset == null) return;
         if (preset.ReplaceAll)
         {
-            var ok = _dialogs.Confirm("Применить шаблон?",
-                $"«{preset.Name}» заменит все текущие правила маршрутизации.",
-                "Заменить");
+            var ok = _dialogs.Confirm("Apply preset?",
+                $"\"{preset.Name}\" will replace all current routing rules.",
+                "Replace");
             if (!ok) return;
         }
         _state.ApplyPreset(preset);
@@ -294,9 +294,9 @@ public sealed class RoutingViewModel : ObservableObject
             TestAction = decision.Action;
             TestActionText = decision.Action switch
             {
-                RuleAction.Proxy => "Через VPN",
-                RuleAction.Direct => "Напрямую",
-                RuleAction.Block => "Заблокировано",
+                RuleAction.Proxy => "Via VPN",
+                RuleAction.Direct => "Direct",
+                RuleAction.Block => "Blocked",
                 _ => decision.Action.ToString(),
             };
             TestRuleText = decision.Rule == null
@@ -306,16 +306,16 @@ public sealed class RoutingViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _dialogs.Info("Ошибка проверки", ex.Message);
+            _dialogs.Info("Check error", ex.Message);
         }
     }
 
     private void ClearRules()
     {
         if (Rules.Count == 0) return;
-        var ok = _dialogs.Confirm("Удалить все правила?",
-            "Все правила маршрутизации будут удалены. Итоговое действие останется прежним.",
-            "Удалить", danger: true);
+        var ok = _dialogs.Confirm("Delete all rules?",
+            "All routing rules will be deleted. The final action will stay the same.",
+            "Delete", danger: true);
         if (!ok) return;
         _state.Rules.Clear();
         _state.SaveRouting();
@@ -324,14 +324,14 @@ public sealed class RoutingViewModel : ObservableObject
 
     private void ImportRules()
     {
-        var path = _dialogs.OpenFile("Импорт правил", [FilePickerFilters.RulesJson]);
+        var path = _dialogs.OpenFile("Import rules", [FilePickerFilters.RulesJson]);
         if (path == null) return;
         try
         {
             var set = JsonSerializer.Deserialize<RoutingRuleSet>(File.ReadAllText(path), JsonStore.Options);
             if (set == null) return;
-            var ok = _dialogs.Confirm("Импортировать правила?",
-                $"Найдено правил: {set.Rules.Count}. Добавить к текущим?", "Добавить");
+            var ok = _dialogs.Confirm("Import rules?",
+                $"Found rules: {set.Rules.Count}. Add them to the current ones?", "Add");
             if (!ok) return;
             foreach (var rule in set.Rules)
             {
@@ -343,7 +343,7 @@ public sealed class RoutingViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _dialogs.Info("Ошибка импорта", ex.Message);
+            _dialogs.Info("Import error", ex.Message);
         }
     }
 
@@ -351,16 +351,16 @@ public sealed class RoutingViewModel : ObservableObject
     {
         try
         {
-            var fileName = _dialogs.SaveFile("Экспорт правил", [FilePickerFilters.RulesJson],
+            var fileName = _dialogs.SaveFile("Export rules", [FilePickerFilters.RulesJson],
                 "trusttunnel-routing.json");
             if (fileName == null) return;
             var set = new RoutingRuleSet { Rules = _state.Rules.ToList(), Settings = _state.Routing };
             AtomicFile.WriteAllText(fileName, JsonSerializer.Serialize(set, JsonStore.Options));
-            _dialogs.Info("Экспортировано", "Правила сохранены в " + fileName);
+            _dialogs.Info("Exported", "Rules saved to " + fileName);
         }
         catch (Exception ex)
         {
-            _dialogs.Info("Ошибка экспорта", ex.Message);
+            _dialogs.Info("Export error", ex.Message);
         }
     }
 

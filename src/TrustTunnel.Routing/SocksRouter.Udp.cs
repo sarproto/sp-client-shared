@@ -109,7 +109,7 @@ public sealed partial class SocksRouter
                     }
                     catch (Exception ex)
                     {
-                        AppLog.Debug("router", "UDP через VPN: " + ex.Message);
+                        AppLog.Debug("router", "UDP via VPN: " + ex.Message);
                     }
                     continue;
                 }
@@ -126,7 +126,7 @@ public sealed partial class SocksRouter
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Debug("router", $"UDP напрямую {key}: {ex.Message}");
+                    AppLog.Debug("router", $"UDP direct {key}: {ex.Message}");
                 }
             }
         }

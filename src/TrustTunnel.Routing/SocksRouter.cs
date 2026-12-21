@@ -38,8 +38,8 @@ public sealed partial class SocksRouter : IAsyncDisposable
         LocalEndpoint = (IPEndPoint)_listener.LocalEndpoint;
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         _acceptTask = AcceptLoopAsync(_cts.Token);
-        AppLog.Info("router", $"SOCKS-маршрутизатор слушает {LocalEndpoint.Address}:{LocalEndpoint.Port}");
-        Trace?.Invoke($"Маршрутизатор запущен на {LocalEndpoint.Address}:{LocalEndpoint.Port}");
+        AppLog.Info("router", $"SOCKS router listening on {LocalEndpoint.Address}:{LocalEndpoint.Port}");
+        Trace?.Invoke($"Router started on {LocalEndpoint.Address}:{LocalEndpoint.Port}");
         return Task.CompletedTask;
     }
 
@@ -62,7 +62,7 @@ public sealed partial class SocksRouter : IAsyncDisposable
         _acceptTask = null;
         cts.Dispose();
         _cts = null;
-        AppLog.Info("router", "SOCKS-маршрутизатор остановлен");
+        AppLog.Info("router", "SOCKS router stopped");
     }
 
     private async Task AcceptLoopAsync(CancellationToken cancellationToken)
@@ -84,7 +84,7 @@ public sealed partial class SocksRouter : IAsyncDisposable
             }
             catch (Exception ex)
             {
-                AppLog.Debug("router", "Ошибка Accept: " + ex.Message);
+                AppLog.Debug("router", "Accept error: " + ex.Message);
                 await Task.Delay(50, cancellationToken).ConfigureAwait(false);
                 continue;
             }
@@ -156,7 +156,7 @@ public sealed partial class SocksRouter : IAsyncDisposable
         }
         catch (Socks5Exception ex)
         {
-            AppLog.Debug("router", "SOCKS-клиент: " + ex.Message);
+            AppLog.Debug("router", "SOCKS client: " + ex.Message);
         }
         catch (OperationCanceledException)
         {
@@ -168,11 +168,11 @@ public sealed partial class SocksRouter : IAsyncDisposable
         }
         catch (SocketException ex)
         {
-            AppLog.Debug("router", "Сетевая ошибка SOCKS-клиента: " + ex.Message);
+            AppLog.Debug("router", "SOCKS client network error: " + ex.Message);
         }
         catch (Exception ex)
         {
-            AppLog.Debug("router", "Ошибка обработки SOCKS-клиента: " + ex);
+            AppLog.Debug("router", "SOCKS client handling error: " + ex);
         }
         finally
         {
@@ -239,7 +239,7 @@ public sealed partial class SocksRouter : IAsyncDisposable
             if (ex is not OperationCanceledException)
             {
                 _stats.CountFailed();
-                AppLog.Debug("router", $"Не удалось открыть {target.Authority}: {ex.Message}");
+                AppLog.Debug("router", $"Failed to open {target.Authority}: {ex.Message}");
                 try
                 {
                     var reply = ex is SocketException socket ? MapSocketError(socket) : Socks5.ReplyGeneralFailure;
@@ -261,12 +261,12 @@ public sealed partial class SocksRouter : IAsyncDisposable
         try
         {
             return _options.MatcherFactory?.Invoke().Match(context)
-                   ?? new RoutingDecision(RuleAction.Proxy, null, "маршрутизатор по умолчанию");
+                   ?? new RoutingDecision(RuleAction.Proxy, null, "default router");
         }
         catch (Exception ex)
         {
-            AppLog.Debug("router", "Ошибка правил: " + ex.Message);
-            return new RoutingDecision(RuleAction.Proxy, null, "ошибка правил");
+            AppLog.Debug("router", "Rule error: " + ex.Message);
+            return new RoutingDecision(RuleAction.Proxy, null, "rule error");
         }
     }
 
@@ -338,15 +338,15 @@ public sealed partial class SocksRouter : IAsyncDisposable
         if (action is "proxy" or "direct" or "block")
             AppLog.Debug("router",
                 $"{target} → {ActionText(action)}" + (rule.Length > 0 ? $" ({rule})" : "") +
-                (string.IsNullOrEmpty(process) ? "" : $", процесс {process}"));
+                (string.IsNullOrEmpty(process) ? "" : $", process {process}"));
     }
 
     private static string ActionText(string action) => action switch
     {
         "proxy" => "VPN",
-        "direct" => "напрямую",
-        "block" => "заблокировано",
-        "error" => "ошибка",
+        "direct" => "direct",
+        "block" => "blocked",
+        "error" => "error",
         _ => action,
     };
 

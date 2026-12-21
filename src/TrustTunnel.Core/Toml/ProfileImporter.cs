@@ -1,4 +1,4 @@
-using Tomlyn;
+﻿using Tomlyn;
 using Tomlyn.Model;
 using TrustTunnel.Core.DeepLink;
 using TrustTunnel.Core.Models;
@@ -33,14 +33,14 @@ public static class ProfileImporter
     public static ImportResult Import(string text, string? nameHint = null)
     {
         text = (text ?? "").Trim();
-        if (text.Length == 0) throw new ConfigImportException("Пустые данные для импорта");
+        if (text.Length == 0) throw new ConfigImportException("Empty import data");
 
         if (DeepLinkCodec.LooksLikeDeepLink(text))
         {
             var link = DeepLinkCodec.DecodeResult(text);
             var profile = new Profile
             {
-                Name = FirstNonEmpty(nameHint, link.Name, link.Endpoint.Hostname, "Импортированный сервер"),
+                Name = FirstNonEmpty(nameHint, link.Name, link.Endpoint.Hostname, "Imported server"),
                 Endpoint = link.Endpoint,
             };
             return new ImportResult
@@ -57,7 +57,7 @@ public static class ProfileImporter
             var endpoint = document.ApplyTo(new EndpointConfig());
             var profile = new Profile
             {
-                Name = FirstNonEmpty(nameHint, document.Name, document.Hostname, "Подписка"),
+                Name = FirstNonEmpty(nameHint, document.Name, document.Hostname, "Subscription"),
                 Endpoint = endpoint,
             };
             return new ImportResult { Profile = profile, Kind = ImportKind.SubscriptionJson };
@@ -67,11 +67,11 @@ public static class ProfileImporter
             (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp))
         {
             if (uri.Scheme != Uri.UriSchemeHttps)
-                throw new ConfigImportException("URL подписки должен использовать HTTPS");
+                throw new ConfigImportException("The subscription URL must use HTTPS");
             var endpoint = new EndpointConfig { SubscriptionUrl = text };
             var profile = new Profile
             {
-                Name = FirstNonEmpty(nameHint, "Подписка"),
+                Name = FirstNonEmpty(nameHint, "Subscription"),
                 Endpoint = endpoint,
             };
             return new ImportResult
@@ -94,7 +94,7 @@ public static class ProfileImporter
         }
         catch (Exception ex)
         {
-            throw new ConfigImportException("Не удалось разобрать TOML: " + ex.Message);
+            throw new ConfigImportException("Failed to parse TOML: " + ex.Message);
         }
 
         var warnings = new List<string>();
@@ -110,7 +110,7 @@ public static class ProfileImporter
         }
         else
         {
-            throw new ConfigImportException("В файле нет секции [endpoint] или параметров подключения");
+            throw new ConfigImportException("The file has no [endpoint] section or connection parameters");
         }
 
         var config = new EndpointConfig
@@ -133,7 +133,7 @@ public static class ProfileImporter
         var protocolValue = Str(endpoint, "upstream_protocol") ?? "http2";
         if (string.Equals(protocolValue, "auto", StringComparison.OrdinalIgnoreCase))
         {
-            warnings.Add("Протокол auto импортирован как HTTP/2.");
+            warnings.Add("Protocol auto was imported as HTTP/2.");
             config.UpstreamProtocol = UpstreamProtocol.Http2;
         }
         else
@@ -143,7 +143,7 @@ public static class ProfileImporter
 
         var tls = Str(endpoint, "tls_profile");
         if (tls != null && !TlsProfiles.TryParseConfig(tls, out var tlsProfile))
-            warnings.Add($"Неизвестный TLS-профиль «{tls}» заменён на Chrome.");
+            warnings.Add($"Unknown TLS profile \"{tls}\" was replaced with Chrome.");
         else
             config.TlsProfile = TlsProfiles.ParseConfig(tls);
 
@@ -165,12 +165,12 @@ public static class ProfileImporter
         }
 
         if (string.IsNullOrWhiteSpace(config.Hostname) && string.IsNullOrWhiteSpace(config.SubscriptionUrl))
-            throw new ConfigImportException("В конфигурации не указан hostname");
+            throw new ConfigImportException("The configuration does not specify a hostname");
         if (config.Addresses.Count == 0 && string.IsNullOrWhiteSpace(config.SubscriptionUrl))
-            throw new ConfigImportException("В конфигурации не указан адрес сервера");
+            throw new ConfigImportException("The configuration does not specify a server address");
         if ((string.IsNullOrWhiteSpace(config.Username) || string.IsNullOrWhiteSpace(config.Password)) &&
             string.IsNullOrWhiteSpace(config.SubscriptionUrl))
-            throw new ConfigImportException("В конфигурации нет логина или пароля");
+            throw new ConfigImportException("The configuration has no username or password");
 
         config.NormalizeAddresses();
 
@@ -195,12 +195,12 @@ public static class ProfileImporter
         }
 
         if (model.ContainsKey("vpn_mode") && mode == ConnectionMode.Proxy)
-            warnings.Add("Настройки vpn_mode/exclusions сохранены как правила маршрутизации.");
+            warnings.Add("The vpn_mode/exclusions settings were saved as routing rules.");
 
         var displayName = Str(endpoint, "name");
         var profile = new Profile
         {
-            Name = FirstNonEmpty(nameHint, displayName, config.Hostname, "Импортированный сервер"),
+            Name = FirstNonEmpty(nameHint, displayName, config.Hostname, "Imported server"),
             Endpoint = config,
         };
 
@@ -220,10 +220,10 @@ public static class ProfileImporter
         exclusion = exclusion.Trim();
         if (exclusion.Length == 0) return null;
         if (exclusion.StartsWith("*:", StringComparison.Ordinal))
-            return new RoutingRule { Target = RuleTargetType.Port, Value = exclusion[2..], Action = action, Name = "Экспорт: " + exclusion };
+            return new RoutingRule { Target = RuleTargetType.Port, Value = exclusion[2..], Action = action, Name = "Exclusion: " + exclusion };
         if (System.Net.IPAddress.TryParse(exclusion.Split('/')[0], out _))
-            return new RoutingRule { Target = RuleTargetType.IpCidr, Value = exclusion, Action = action, Name = "Экспорт: " + exclusion };
-        return new RoutingRule { Target = RuleTargetType.DomainSuffix, Value = exclusion, Action = action, Name = "Экспорт: " + exclusion };
+            return new RoutingRule { Target = RuleTargetType.IpCidr, Value = exclusion, Action = action, Name = "Exclusion: " + exclusion };
+        return new RoutingRule { Target = RuleTargetType.DomainSuffix, Value = exclusion, Action = action, Name = "Exclusion: " + exclusion };
     }
 
     public static string FirstNonEmpty(params string?[] values) =>

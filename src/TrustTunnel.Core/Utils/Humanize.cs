@@ -1,4 +1,4 @@
-using System.Globalization;
+﻿using System.Globalization;
 
 namespace TrustTunnel.Core.Utils;
 
@@ -7,7 +7,7 @@ public static class Humanize
     public static string Bytes(long bytes)
     {
         if (bytes < 0) bytes = 0;
-        string[] units = ["Б", "КБ", "МБ", "ГБ", "ТБ"];
+        string[] units = ["B", "KB", "MB", "GB", "TB"];
         double value = bytes;
         var unit = 0;
         while (value >= 1024 && unit < units.Length - 1)
@@ -20,7 +20,7 @@ public static class Humanize
             : value.ToString(value >= 100 ? "0" : "0.0", CultureInfo.InvariantCulture) + " " + units[unit];
     }
 
-    public static string Speed(double bytesPerSecond) => Bytes((long)Math.Max(0, bytesPerSecond)) + "/с";
+    public static string Speed(double bytesPerSecond) => Bytes((long)Math.Max(0, bytesPerSecond)) + "/s";
 
     public static string Duration(TimeSpan span)
     {
@@ -32,10 +32,10 @@ public static class Humanize
     public static string Relative(DateTimeOffset when)
     {
         var delta = DateTimeOffset.Now - when;
-        if (delta.TotalMinutes < 1) return "только что";
-        if (delta.TotalHours < 1) return $"{(int)delta.TotalMinutes} мин назад";
-        if (delta.TotalDays < 1) return $"{(int)delta.TotalHours} ч назад";
-        if (delta.TotalDays < 30) return $"{(int)delta.TotalDays} дн назад";
+        if (delta.TotalMinutes < 1) return "just now";
+        if (delta.TotalHours < 1) return $"{(int)delta.TotalMinutes} min ago";
+        if (delta.TotalDays < 1) return $"{(int)delta.TotalHours} h ago";
+        if (delta.TotalDays < 30) return $"{(int)delta.TotalDays} d ago";
         return when.ToString("dd.MM.yyyy", CultureInfo.CurrentCulture);
     }
 

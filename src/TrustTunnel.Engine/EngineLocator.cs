@@ -93,7 +93,7 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
         CancellationToken cancellationToken = default)
     {
         paths.EnsureRoot();
-        progress?.Report((2, "Получаем информацию о последней версии…"));
+        progress?.Report((2, "Fetching latest version info…"));
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("TrustTunnelUI/1.0");
 
@@ -108,13 +108,13 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
                 && a.GetProperty("name").GetString()!.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
         if (asset.ValueKind == JsonValueKind.Undefined)
             throw new InvalidOperationException(
-                $"В последнем релизе нет сборки для {platform.DownloadAssetMarker}");
+                $"The latest release has no build for {platform.DownloadAssetMarker}");
         var assetName = asset.GetProperty("name").GetString()!;
         var url = asset.GetProperty("browser_download_url").GetString()!;
         var size = asset.GetProperty("size").GetInt64();
 
         var tempZip = Path.Combine(Path.GetTempPath(), "ttui-engine-" + Guid.NewGuid().ToString("N") + ".zip");
-        progress?.Report((5, "Скачиваем движок…"));
+        progress?.Report((5, "Downloading the engine…"));
         try
         {
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -131,18 +131,18 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
                     await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
                     total += read;
                     if (size > 0)
-                        progress?.Report((5 + 85.0 * total / size, $"Скачиваем… {total * 100 / size}%"));
+                        progress?.Report((5 + 85.0 * total / size, $"Downloading… {total * 100 / size}%"));
                 }
             }
 
-            progress?.Report((92, "Распаковываем…"));
+            progress?.Report((92, "Extracting…"));
             var extractDir = Path.Combine(Path.GetTempPath(), "ttui-engine-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(extractDir);
             try
             {
                 ZipFile.ExtractToDirectory(tempZip, extractDir);
                 var exe = Directory.EnumerateFiles(extractDir, ExecutableName, SearchOption.AllDirectories).FirstOrDefault()
-                          ?? throw new InvalidOperationException($"В архиве нет {ExecutableName}");
+                          ?? throw new InvalidOperationException($"The archive does not contain {ExecutableName}");
                 var sourceDir = Path.GetDirectoryName(exe)!;
                 foreach (var file in new[] { ExecutableName, "LICENSE.txt", "WINTUN_LICENSE.txt" }
                              .Concat(platform.RuntimeFiles).Distinct(StringComparer.OrdinalIgnoreCase))
@@ -152,13 +152,13 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
                         File.Copy(source, Path.Combine(paths.Engine, file), overwrite: true);
                 }
                 if (!File.Exists(Path.Combine(paths.Engine, ExecutableName)))
-                    throw new InvalidOperationException("Не удалось установить движок");
+                    throw new InvalidOperationException("Failed to install the engine");
             }
             finally
             {
                 try { Directory.Delete(extractDir, recursive: true); } catch { /* ignore */ }
             }
-            progress?.Report((100, "Готово"));
+            progress?.Report((100, "Done"));
             return new EngineDownloadResult(tag, assetName);
         }
         finally

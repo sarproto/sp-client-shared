@@ -67,11 +67,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public Profile? CurrentProfile => _state.SelectedProfile;
     public bool HasProfile => CurrentProfile != null;
-    public string CurrentName => CurrentProfile?.Name ?? "Сервер не выбран";
-    public string CurrentHost => CurrentProfile?.Subtitle ?? "Добавьте сервер или подписку";
+    public string CurrentName => CurrentProfile?.Name ?? "No server selected";
+    public string CurrentHost => CurrentProfile?.Subtitle ?? "Add a server or subscription";
     public string CurrentInitial => CurrentProfile?.Name is { Length: > 0 } name ? name[..1].ToUpperInvariant() : "T";
     public string ProtocolText => CurrentProfile?.ProtocolBadge ?? "—";
-    public string ModeText => _state.Settings.Mode == ConnectionMode.Tun ? "TUN · весь трафик" : "Proxy · правила";
+    public string ModeText => _state.Settings.Mode == ConnectionMode.Tun ? "TUN · all traffic" : "Proxy · rules";
     public string ModeShortText => _state.Settings.Mode == ConnectionMode.Tun ? "TUN" : "PROXY";
 
     public bool IsTunMode
@@ -103,21 +103,21 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
 
     public string ConnectLabel => _connection.State switch
     {
-        ConnectionState.Connected => "Отключить",
-        ConnectionState.Connecting => "Отмена",
-        ConnectionState.Reconnecting => "Отмена",
-        ConnectionState.Disconnecting => "Отключение…",
-        _ => "Подключить",
+        ConnectionState.Connected => "Disconnect",
+        ConnectionState.Connecting => "Cancel",
+        ConnectionState.Reconnecting => "Cancel",
+        ConnectionState.Disconnecting => "Disconnecting…",
+        _ => "Connect",
     };
 
     public string StatusTitle => _connection.State switch
     {
-        ConnectionState.Connected => "Подключено",
-        ConnectionState.Connecting => "Подключение…",
-        ConnectionState.Reconnecting => "Переподключение…",
-        ConnectionState.Disconnecting => "Отключение…",
-        ConnectionState.Error => "Ошибка",
-        _ => "Не подключено",
+        ConnectionState.Connected => "Connected",
+        ConnectionState.Connecting => "Connecting…",
+        ConnectionState.Reconnecting => "Reconnecting…",
+        ConnectionState.Disconnecting => "Disconnecting…",
+        ConnectionState.Error => "Error",
+        _ => "Not connected",
     };
 
     public string StatusSubtitle
@@ -128,11 +128,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             return _connection.State switch
             {
                 ConnectionState.Connected =>
-                    $"{_connection.Mode switch { ConnectionMode.Tun => "Весь трафик защищён", _ => "Правила маршрутизации активны" }} · {CurrentName}",
-                ConnectionState.Error => status.Error ?? "Не удалось подключиться",
+                    $"{_connection.Mode switch { ConnectionMode.Tun => "All traffic is protected", _ => "Routing rules are active" }} · {CurrentName}",
+                ConnectionState.Error => status.Error ?? "Failed to connect",
                 ConnectionState.Disconnected => HasProfile
-                    ? "Готово к защищённому соединению"
-                    : "Добавьте сервер, чтобы начать",
+                    ? "Ready for a secure connection"
+                    : "Add a server to get started",
                 _ => status.Message,
             };
         }
@@ -145,9 +145,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
             var status = _connection.GetStatus();
             return _connection.State switch
             {
-                ConnectionState.Connected => "Соединение защищено",
-                ConnectionState.Error => status.Error ?? "Не удалось подключиться",
-                ConnectionState.Disconnected => HasProfile ? "Готово к подключению" : "Добавьте сервер, чтобы начать",
+                ConnectionState.Connected => "Connection is protected",
+                ConnectionState.Error => status.Error ?? "Failed to connect",
+                ConnectionState.Disconnected => HasProfile ? "Ready to connect" : "Add a server to get started",
                 _ => status.Message,
             };
         }
@@ -170,7 +170,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public string SpeedUp => Humanize.Speed(_connection.Traffic.SpeedUp);
     public string TotalDown => Humanize.Bytes(_connection.Traffic.BytesDown);
     public string TotalUp => Humanize.Bytes(_connection.Traffic.BytesUp);
-    public string LatencyText => _latency > 0 ? $"{_latency} мс" : "—";
+    public string LatencyText => _latency > 0 ? $"{_latency} ms" : "—";
     public string ExternalIp => string.IsNullOrWhiteSpace(_externalIp) ? "—" : _externalIp;
     public string ActiveConnections => _connection.Traffic.ActiveConnections.ToString();
     public string RuleHitsProxy => _connection.Traffic.RuleHitsProxy.ToString();
@@ -288,34 +288,34 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         }
         catch (ElevationRequiredException ex)
         {
-            var ok = _dialogs.Confirm("Нужны права администратора",
-                "Режим TUN создаёт виртуальный сетевой адаптер и меняет системные маршруты, поэтому требует прав администратора.\n\n" +
-                "Перезапустить приложение от имени администратора?",
-                "Перезапустить", danger: false);
+            var ok = _dialogs.Confirm("Administrator rights required",
+                "TUN mode creates a virtual network adapter and changes system routes, so it requires administrator rights.\n\n" +
+                "Restart the application as administrator?",
+                "Restart", danger: false);
             if (ok)
             {
                 if (_services.Privileges.RelaunchElevated("--elevated " + ex.Arguments))
                     _services.Lifecycle.Shutdown();
                 else
-                    _dialogs.Info("Отменено", "Запрос прав администратора был отменён.");
+                    _dialogs.Info("Cancelled", "The administrator rights request was cancelled.");
             }
         }
         catch (BackendUnavailableException ex)
         {
-            var ok = _dialogs.Confirm("Движок не найден",
-                ex.Message + "\n\nПерейти в настройки?",
-                "Открыть настройки");
+            var ok = _dialogs.Confirm("Engine not found",
+                ex.Message + "\n\nOpen Settings?",
+                "Open Settings");
             if (ok) _navigate("settings");
         }
         catch (ConnectionException ex)
         {
             AppLog.Warn("ui", ex.Message);
-            _dialogs.Info("Не удалось подключиться", ex.Message);
+            _dialogs.Info("Failed to connect", ex.Message);
         }
         catch (Exception ex)
         {
-            AppLog.Error("ui", "Ошибка подключения", ex);
-            _dialogs.Info("Ошибка", ex.Message);
+            AppLog.Error("ui", "Connection error", ex);
+            _dialogs.Info("Error", ex.Message);
         }
     }
 
@@ -329,9 +329,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         var reconnect = _connection.State is ConnectionState.Connected or ConnectionState.Connecting;
         if (reconnect)
         {
-            var ok = _dialogs.Confirm("Сменить режим подключения?",
-                "Текущее соединение будет перезапущено с новым режимом.",
-                "Переключить");
+            var ok = _dialogs.Confirm("Switch connection mode?",
+                "The current connection will be restarted with the new mode.",
+                "Switch");
             if (!ok)
             {
                 Raise(nameof(IsTunMode), nameof(IsProxyMode));

@@ -32,11 +32,11 @@ public class DeepLinkTests
             SubscriptionUrl = "https://user:pass@vpn.example.com/subscription",
         };
 
-        var link = DeepLinkCodec.Encode(endpoint, "Мой сервер");
+        var link = DeepLinkCodec.Encode(endpoint, "My server");
         Assert.StartsWith("tt://?", link);
 
         var result = DeepLinkCodec.DecodeResult(link);
-        Assert.Equal("Мой сервер", result.Name);
+        Assert.Equal("My server", result.Name);
         Assert.Equal(endpoint.Hostname, result.Endpoint.Hostname);
         Assert.Equal(endpoint.Addresses, result.Endpoint.Addresses);
         Assert.Equal(endpoint.CustomSni, result.Endpoint.CustomSni);
@@ -109,7 +109,7 @@ public class DeepLinkTests
             SubscriptionUrl = "https://user:pass@sub.example.com/sub",
             TlsProfile = TlsProfile.Chrome,
         };
-        var link = DeepLinkCodec.Encode(endpoint, "Подписка");
+        var link = DeepLinkCodec.Encode(endpoint, "Subscription");
         var raw = TestUtil.FromBase64Url(link[6..]);
         Assert.Equal(0x00, raw[0]);
         Assert.Equal(0x02, raw[2]);

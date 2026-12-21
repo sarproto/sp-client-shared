@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using TrustTunnel.Core.Models;
 using TrustTunnel.Core.Utils;
 
@@ -43,7 +43,7 @@ public static class RoutingCompiler
                         var value = entry.Trim();
                         if (value.StartsWith("full:", StringComparison.OrdinalIgnoreCase))
                         {
-                            unsupported.Add("точные домены (full:)");
+                            unsupported.Add("exact domains (full:)");
                             continue;
                         }
                         if (value.StartsWith("domain:", StringComparison.OrdinalIgnoreCase)) value = value[7..];
@@ -68,10 +68,10 @@ public static class RoutingCompiler
                         else if (entry.Contains('-'))
                         {
                             var range = ParseIpRange(entry);
-                            if (range == null) unsupported.Add("диапазоны IP");
+                            if (range == null) unsupported.Add("IP ranges");
                             else exclusions.AddRange(range);
                         }
-                        else unsupported.Add("некорректные IP");
+                        else unsupported.Add("invalid IP addresses");
                     }
                     break;
                 case RuleTargetType.Port:
@@ -80,34 +80,34 @@ public static class RoutingCompiler
                         var portValue = entry.StartsWith("*:", StringComparison.Ordinal) ? entry[2..] : entry;
                         if (portValue.Contains('-'))
                         {
-                            unsupported.Add("диапазоны портов");
+                            unsupported.Add("port ranges");
                             continue;
                         }
                         if (int.TryParse(portValue, out var port) && port is > 0 and <= 65535)
                             exclusions.Add("*:" + port);
-                        else unsupported.Add("некорректные порты");
+                        else unsupported.Add("invalid ports");
                     }
                     break;
                 case RuleTargetType.DomainKeyword:
-                    unsupported.Add("ключевые слова");
+                    unsupported.Add("keywords");
                     break;
                 case RuleTargetType.DomainRegex:
                     unsupported.Add("Regex");
                     break;
                 case RuleTargetType.ProcessName:
-                    unsupported.Add("правила процессов");
+                    unsupported.Add("process rules");
                     break;
             }
         }
 
         if (blockRules > 0)
-            warnings.Add($"Правила блокировки ({blockRules}) не поддерживаются движком в режиме TUN — используйте Proxy-режим.");
+            warnings.Add($"Block rules ({blockRules}) are not supported by the engine in TUN mode — use Proxy mode.");
         if (protocolRestricted > 0)
-            warnings.Add("Ограничения TCP/UDP в исключениях TUN не поддерживаются и применены к обоим протоколам.");
+            warnings.Add("TCP/UDP restrictions are not supported in TUN exclusions and were applied to both protocols.");
         if (unsupported.Count > 0)
-            warnings.Add("В режиме TUN пропущены правила: " + string.Join(", ", unsupported) + ".");
+            warnings.Add("Rules skipped in TUN mode: " + string.Join(", ", unsupported) + ".");
         if (!wantProxy && exclusions.Count == 0)
-            warnings.Add("Итоговое действие «Напрямую», но правила VPN не заданы — туннель не будет использоваться.");
+            warnings.Add("The final action is Direct, but no VPN rules are configured — the tunnel will not be used.");
 
         return new TunnelRoutingPlan(vpnMode, exclusions.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), warnings);
     }

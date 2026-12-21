@@ -16,7 +16,7 @@ public sealed partial class SocksRouter
     {
         var buffer = new byte[1];
         var read = await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
-        if (read == 0) throw new IOException("Соединение закрыто");
+        if (read == 0) throw new IOException("Connection closed");
         return buffer[0];
     }
 
@@ -34,7 +34,7 @@ public sealed partial class SocksRouter
         var decision = Decide(context);
         var ruleName = decision.Rule == null ? decision.Reason : decision.Rule.Name;
         if (decision.IsBlocked)
-            return new RouteResult(decision, ruleName, null, "заблокировано правилом", Socks5.ReplyNotAllowed);
+            return new RouteResult(decision, ruleName, null, "blocked by rule", Socks5.ReplyNotAllowed);
 
         try
         {

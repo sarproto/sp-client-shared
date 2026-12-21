@@ -138,11 +138,11 @@ public sealed class EngineRunner : IAsyncDisposable
     public async Task StartAsync(string executablePath, string configPath, string workingDirectory,
         CancellationToken cancellationToken = default)
     {
-        if (IsRunning) throw new InvalidOperationException("Движок уже запущен");
+        if (IsRunning) throw new InvalidOperationException("The engine is already running");
         if (!File.Exists(executablePath))
-            throw new EngineStartException($"Не найден {_platform.ExecutableName}: {executablePath}");
+            throw new EngineStartException($"Cannot find {_platform.ExecutableName}: {executablePath}");
         if (!File.Exists(configPath))
-            throw new EngineStartException("Не найден файл конфигурации: " + configPath);
+            throw new EngineStartException("Configuration file not found: " + configPath);
 
         ConfigPath = configPath;
         _recentErrors.Clear();
@@ -169,11 +169,11 @@ public sealed class EngineRunner : IAsyncDisposable
         process.Exited += OnProcessExited;
         try
         {
-            if (!process.Start()) throw new EngineStartException("Не удалось запустить процесс движка");
+            if (!process.Start()) throw new EngineStartException("Failed to start the engine process");
         }
         catch (Exception ex) when (ex is not EngineStartException)
         {
-            throw new EngineStartException("Не удалось запустить движок: " + ex.Message);
+            throw new EngineStartException("Failed to start the engine: " + ex.Message);
         }
 
         lock (_gate)
@@ -181,7 +181,7 @@ public sealed class EngineRunner : IAsyncDisposable
             _process = process;
             SetState(EngineState.Starting);
         }
-        AppLog.Info("engine", $"Запущен {_platform.ExecutableName} (PID {process.Id}), конфигурация: {configPath}");
+        AppLog.Info("engine", $"Started {_platform.ExecutableName} (PID {process.Id}), configuration: {configPath}");
 
         _stderrTask = ReadStreamAsync(process.StandardError, "stderr", _readCts.Token);
         _stdoutTask = ReadStreamAsync(process.StandardOutput, "stdout", _readCts.Token);
@@ -189,7 +189,7 @@ public sealed class EngineRunner : IAsyncDisposable
 
     public async Task WaitForReadyAsync(TimeSpan timeout, CancellationToken cancellationToken = default)
     {
-        if (_ready == null) throw new InvalidOperationException("Движок не запущен");
+        if (_ready == null) throw new InvalidOperationException("The engine is not running");
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeoutCts.CancelAfter(timeout);
         try
@@ -198,8 +198,8 @@ public sealed class EngineRunner : IAsyncDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new EngineStartException("Движок не успел подготовить туннель. " +
-                                           (LastError ?? "Проверьте адрес и учётные данные сервера."));
+            throw new EngineStartException("The engine did not prepare the tunnel in time. " +
+                                           (LastError ?? "Check the server address and credentials."));
         }
     }
 
@@ -264,7 +264,7 @@ public sealed class EngineRunner : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Debug("engine", $"Поток {streamName} завершился: {ex.Message}");
+            AppLog.Debug("engine", $"Stream {streamName} ended: {ex.Message}");
         }
     }
 
@@ -274,11 +274,11 @@ public sealed class EngineRunner : IAsyncDisposable
         try { exitCode = _process?.ExitCode ?? -1; } catch { /* ignore */ }
         if (State is not (EngineState.Stopping or EngineState.Stopped))
         {
-            LastError ??= exitCode == 0 ? "Движок завершил работу" : $"Движок завершился с кодом {exitCode}";
+            LastError ??= exitCode == 0 ? "The engine exited" : $"The engine exited with code {exitCode}";
             SetState(EngineState.Failed);
             _ready?.TrySetException(new EngineStartException(LastError));
         }
-        AppLog.Info("engine", $"Процесс движка завершён (код {exitCode})");
+        AppLog.Info("engine", $"Engine process exited (code {exitCode})");
         ProcessExited?.Invoke(exitCode);
     }
 
@@ -302,7 +302,7 @@ public sealed class EngineRunner : IAsyncDisposable
         }
 
         SetState(EngineState.Stopping);
-        AppLog.Info("engine", "Останавливаем движок…");
+        AppLog.Info("engine", "Stopping the engine…");
         var graceful = false;
         try { graceful = _platform.TrySendInterrupt(process); } catch { /* fall back to termination */ }
         if (graceful)
@@ -331,7 +331,7 @@ public sealed class EngineRunner : IAsyncDisposable
         try { process.Dispose(); } catch { /* ignore */ }
         _process = null;
         SetState(EngineState.Stopped);
-        AppLog.Info("engine", "Движок остановлен");
+        AppLog.Info("engine", "The engine has stopped");
     }
 
     public async ValueTask DisposeAsync()

@@ -34,7 +34,7 @@ public sealed class ConnectionController : IAsyncDisposable
     private Timer? _statsTimer;
     private Timer? _pingTimer;
     private ConnectionState _connectionState = ConnectionState.Disconnected;
-    private string _message = "Отключено";
+    private string _message = "Disconnected";
     private string? _error;
     private DateTimeOffset? _connectedAt;
     private int _latency;
@@ -128,7 +128,7 @@ public sealed class ConnectionController : IAsyncDisposable
         {
             var runtime = _runtime.Load();
             if (!runtime.IsConnected) return;
-            AppLog.Warn("app", "Найдено незавершённое подключение прошлой сессии, выполняем очистку");
+            AppLog.Warn("app", "Found an unfinished connection from the previous session, cleaning up");
             if (_systemProxy.IsSupported)
             {
                 if (runtime.ProxySnapshot != null) _systemProxy.Restore(runtime.ProxySnapshot);
@@ -141,7 +141,7 @@ public sealed class ConnectionController : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Warn("app", "Не удалось очистить прошлую сессию: " + ex.Message);
+            AppLog.Warn("app", "Failed to clean up the previous session: " + ex.Message);
         }
     }
 
@@ -152,7 +152,7 @@ public sealed class ConnectionController : IAsyncDisposable
         try
         {
             if (_connectionState is ConnectionState.Connected or ConnectionState.Connecting or ConnectionState.Reconnecting)
-                await DisconnectCoreAsync("Переключение сервера").ConfigureAwait(false);
+                await DisconnectCoreAsync("Switching server").ConfigureAwait(false);
 
             _userStopping = false;
             _suppressSessionEvents = false;
@@ -170,7 +170,7 @@ public sealed class ConnectionController : IAsyncDisposable
             _smoothUp = _smoothDown = 0;
             _lastStatsAt = DateTimeOffset.Now;
             LastWarnings = [];
-            SetState(ConnectionState.Connecting, "Подготовка…");
+            SetState(ConnectionState.Connecting, "Preparing…");
 
             if (_currentProfile.Endpoint.Password.Length == 0)
                 _currentProfile.Endpoint.Password = profile.Endpoint.Password;
@@ -178,16 +178,16 @@ public sealed class ConnectionController : IAsyncDisposable
             if (!_currentProfile.Endpoint.HasStaticConnectionParameters)
             {
                 if (string.IsNullOrWhiteSpace(_currentProfile.Endpoint.SubscriptionUrl))
-                    throw new ConnectionException("В профиле нет адреса сервера или подписки");
-                SetState(ConnectionState.Connecting, "Загрузка подписки…");
+                    throw new ConnectionException("The profile has no server address or subscription");
+                SetState(ConnectionState.Connecting, "Loading subscription…");
                 await RefreshSubscriptionInternalAsync(_currentProfile, useProxy: false, cancellationToken)
                     .ConfigureAwait(false);
             }
 
             if (mode == ConnectionMode.Proxy)
             {
-                EnsurePortAvailable(_state.Settings.ProxyPort, "SOCKS-маршрутизатора");
-                EnsurePortAvailable(_state.Settings.EngineSocksPort, "локального SOCKS-движка");
+                EnsurePortAvailable(_state.Settings.ProxyPort, "the SOCKS router");
+                EnsurePortAvailable(_state.Settings.EngineSocksPort, "the local SOCKS engine");
             }
 
             var request = new VpnSessionRequest
@@ -202,7 +202,7 @@ public sealed class ConnectionController : IAsyncDisposable
             _sessionCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
                 _userCancelCts.Token);
 
-            SetState(ConnectionState.Connecting, "Запуск движка TrustTunnel…");
+            SetState(ConnectionState.Connecting, "Starting TrustTunnel engine…");
             _session = _backend.CreateSession(request);
             _session.StateChanged += OnSessionStateChanged;
             _session.ProcessExited += OnSessionExited;
@@ -217,12 +217,12 @@ public sealed class ConnectionController : IAsyncDisposable
             {
                 _proxySnapshot ??= _systemProxy.Capture();
                 _systemProxy.Enable($"127.0.0.1:{_state.Settings.ProxyPort}");
-                AppLog.Info("app", "Системный прокси включён на 127.0.0.1:" + _state.Settings.ProxyPort);
+                AppLog.Info("app", "System proxy enabled on 127.0.0.1:" + _state.Settings.ProxyPort);
             }
 
             _sessionReady = true;
-            SetState(ConnectionState.Connected, "Подключено");
-            AppLog.Info("app", $"Подключено к {_currentProfile.Name} ({_currentProfile.Endpoint.DisplayHost})");
+            SetState(ConnectionState.Connected, "Connected");
+            AppLog.Info("app", $"Connected to {_currentProfile.Name} ({_currentProfile.Endpoint.DisplayHost})");
             await _dispatcher.InvokeAsync(() =>
             {
                 _state.SelectProfile(profile);
@@ -235,34 +235,34 @@ public sealed class ConnectionController : IAsyncDisposable
         catch (ElevationRequiredException)
         {
             await CleanupAsync(restoreProxy: true).ConfigureAwait(false);
-            SetState(ConnectionState.Disconnected, "Нужны права администратора");
+            SetState(ConnectionState.Disconnected, "Administrator rights required");
             throw;
         }
         catch (BackendUnavailableException ex)
         {
             await CleanupAsync(restoreProxy: true).ConfigureAwait(false);
-            SetState(ConnectionState.Error, "Ошибка подключения", ex.Message);
+            SetState(ConnectionState.Error, "Connection error", ex.Message);
             throw;
         }
         catch (ConnectionException ex)
         {
-            AppLog.Error("app", "Не удалось подключиться: " + ex.Message);
+            AppLog.Error("app", "Failed to connect: " + ex.Message);
             await CleanupAsync(restoreProxy: true).ConfigureAwait(false);
-            SetState(ConnectionState.Error, "Ошибка подключения", ex.Message);
+            SetState(ConnectionState.Error, "Connection error", ex.Message);
             throw;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested ||
                                                   _userCancelCts?.IsCancellationRequested == true)
         {
             await CleanupAsync(restoreProxy: true).ConfigureAwait(false);
-            SetState(ConnectionState.Disconnected, "Отключено");
+            SetState(ConnectionState.Disconnected, "Disconnected");
         }
         catch (Exception ex)
         {
             var message = ex.Message;
-            AppLog.Error("app", "Не удалось подключиться: " + message);
+            AppLog.Error("app", "Failed to connect: " + message);
             await CleanupAsync(restoreProxy: true).ConfigureAwait(false);
-            SetState(ConnectionState.Error, "Ошибка подключения", message);
+            SetState(ConnectionState.Error, "Connection error", message);
             throw new ConnectionException(message, ex);
         }
         finally
@@ -281,20 +281,20 @@ public sealed class ConnectionController : IAsyncDisposable
                 if (_connectionState != ConnectionState.Connected)
                 {
                     _connectedAt ??= DateTimeOffset.Now;
-                    SetState(ConnectionState.Connected, "Подключено");
+                    SetState(ConnectionState.Connected, "Connected");
                     _ = RunPostConnectOnceAsync();
                 }
                 break;
             case VpnSessionState.Recovering:
                 if (_connectionState != ConnectionState.Disconnected)
-                    SetState(ConnectionState.Reconnecting, "Восстановление соединения…");
+                    SetState(ConnectionState.Reconnecting, "Recovering connection…");
                 break;
             case VpnSessionState.WaitingForNetwork:
-                SetState(ConnectionState.Reconnecting, "Ожидание сети…");
+                SetState(ConnectionState.Reconnecting, "Waiting for network…");
                 break;
             case VpnSessionState.Failed:
                 if (_connectionState is ConnectionState.Connected or ConnectionState.Reconnecting)
-                    _ = HandleUnexpectedDisconnectAsync(_session?.LastError ?? "Соединение потеряно");
+                    _ = HandleUnexpectedDisconnectAsync(_session?.LastError ?? "Connection lost");
                 break;
         }
     }
@@ -303,13 +303,13 @@ public sealed class ConnectionController : IAsyncDisposable
     {
         if (_userStopping || _suppressSessionEvents) return;
         if (_connectionState is ConnectionState.Connected or ConnectionState.Reconnecting)
-            _ = HandleUnexpectedDisconnectAsync(_session?.LastError ?? $"Движок завершился (код {exitCode})");
+            _ = HandleUnexpectedDisconnectAsync(_session?.LastError ?? $"The engine exited (code {exitCode})");
     }
 
     private async Task HandleUnexpectedDisconnectAsync(string error)
     {
         if (_disposed || _suppressSessionEvents) return;
-        AppLog.Warn("app", "Соединение потеряно: " + error);
+        AppLog.Warn("app", "Connection lost: " + error);
         var profile = _currentProfile;
         var mode = _mode;
         var keepKillSwitch = _state.Settings.KillSwitch && mode == ConnectionMode.Proxy;
@@ -326,11 +326,11 @@ public sealed class ConnectionController : IAsyncDisposable
                 ConnectedAt = _connectedAt,
             });
         }
-        SetState(ConnectionState.Error, "Соединение потеряно", error);
+        SetState(ConnectionState.Error, "Connection lost", error);
         if (!_state.Settings.AutoReconnect || profile == null || _reconnectAttempts >= 5) return;
 
         _reconnectAttempts++;
-        SetState(ConnectionState.Reconnecting, $"Переподключение ({_reconnectAttempts}/5)…");
+        SetState(ConnectionState.Reconnecting, $"Reconnecting ({_reconnectAttempts}/5)…");
         await Task.Delay(TimeSpan.FromSeconds(Math.Min(2 * _reconnectAttempts, 8))).ConfigureAwait(false);
         if (_disposed || _userStopping) return;
         try
@@ -339,7 +339,7 @@ public sealed class ConnectionController : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Warn("app", "Переподключение не удалось: " + ex.Message);
+            AppLog.Warn("app", "Reconnect failed: " + ex.Message);
         }
     }
 
@@ -372,7 +372,7 @@ public sealed class ConnectionController : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Debug("app", "Пост-подключение: " + ex.Message);
+            AppLog.Debug("app", "Post-connect: " + ex.Message);
         }
     }
 
@@ -436,7 +436,7 @@ public sealed class ConnectionController : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Debug("app", "Сбор статистики: " + ex.Message);
+            AppLog.Debug("app", "Stats collection: " + ex.Message);
         }
     }
 
@@ -449,8 +449,8 @@ public sealed class ConnectionController : IAsyncDisposable
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
-            await DisconnectCoreAsync("Отключение").ConfigureAwait(false);
-            SetState(ConnectionState.Disconnected, "Отключено");
+            await DisconnectCoreAsync("Disconnecting").ConfigureAwait(false);
+            SetState(ConnectionState.Disconnected, "Disconnected");
         }
         finally
         {
@@ -468,7 +468,7 @@ public sealed class ConnectionController : IAsyncDisposable
         _connectedAt = null;
         _traffic = new TrafficSnapshot();
         LastWarnings = [];
-        AppLog.Info("app", "Отключено");
+        AppLog.Info("app", "Disconnected");
     }
 
     private async Task CleanupAsync(bool restoreProxy)
@@ -498,11 +498,11 @@ public sealed class ConnectionController : IAsyncDisposable
                 try
                 {
                     _systemProxy.Restore(_proxySnapshot);
-                    AppLog.Info("app", "Системный прокси восстановлен");
+                    AppLog.Info("app", "System proxy restored");
                 }
                 catch (Exception ex)
                 {
-                    AppLog.Warn("app", "Не удалось восстановить системный прокси: " + ex.Message);
+                    AppLog.Warn("app", "Failed to restore the system proxy: " + ex.Message);
                 }
                 _proxySnapshot = null;
             }
@@ -534,17 +534,17 @@ public sealed class ConnectionController : IAsyncDisposable
 
     private static void EnsurePortAvailable(int port, string what)
     {
-        if (port is < 1 or > 65535) throw new ConnectionException($"Некорректный порт {what}: {port}");
+        if (port is < 1 or > 65535) throw new ConnectionException($"Invalid port for {what}: {port}");
         try
         {
             var listeners = IPGlobalProperties.GetIPGlobalProperties().GetActiveTcpListeners();
             if (listeners.Any(endpoint => endpoint.Port == port))
-                throw new ConnectionException($"Порт {port} уже занят. Выберите другой порт для {what} в настройках.");
+                throw new ConnectionException($"Port {port} is already in use. Choose another port for {what} in Settings.");
         }
         catch (ConnectionException) { throw; }
         catch (Exception ex)
         {
-            AppLog.Debug("app", "Проверка порта: " + ex.Message);
+            AppLog.Debug("app", "Port check: " + ex.Message);
         }
     }
 
@@ -565,15 +565,15 @@ public sealed class ConnectionController : IAsyncDisposable
                     // Keep the user's explicit name if it differs from the old hostname.
                     if (string.IsNullOrWhiteSpace(profile.Name) ||
                         profile.Name == profile.Endpoint.Hostname ||
-                        profile.Name == "Подписка")
+                        profile.Name == "Subscription")
                         profile.Name = result.ServerName!;
                 }
                 profile.UpdatedAt = DateTimeOffset.Now;
                 _state.SaveProfiles();
             }).ConfigureAwait(false);
-            AppLog.Info("subscription", $"Подписка обновлена: {profile.Name}");
+            AppLog.Info("subscription", $"Subscription updated: {profile.Name}");
             RaiseStatus();
-            return new SubscriptionRefreshResult(true, "Подписка обновлена", profile);
+            return new SubscriptionRefreshResult(true, "Subscription updated", profile);
         }
         catch (SubscriptionException ex)
         {
@@ -582,7 +582,7 @@ public sealed class ConnectionController : IAsyncDisposable
         }
         catch (Exception ex)
         {
-            AppLog.Warn("subscription", "Не удалось обновить подписку: " + ex.Message);
+            AppLog.Warn("subscription", "Failed to update the subscription: " + ex.Message);
             return new SubscriptionRefreshResult(false, ex.Message, profile);
         }
     }
@@ -594,7 +594,7 @@ public sealed class ConnectionController : IAsyncDisposable
             proxy, ct).ConfigureAwait(false);
         profile.Endpoint = result.Endpoint;
         if (!string.IsNullOrWhiteSpace(result.ServerName) &&
-            (string.IsNullOrWhiteSpace(profile.Name) || profile.Name == "Подписка"))
+            (string.IsNullOrWhiteSpace(profile.Name) || profile.Name == "Subscription"))
             profile.Name = result.ServerName!;
     }
 

@@ -45,7 +45,7 @@ public sealed class Socks5Address
             case 0x03:
             {
                 var length = await ReadByteAsync(stream, cancellationToken).ConfigureAwait(false);
-                if (length == 0) throw new Socks5Exception("Пустое доменное имя");
+                if (length == 0) throw new Socks5Exception("Empty domain name");
                 var bytes = await ReadExactAsync(stream, length, cancellationToken).ConfigureAwait(false);
                 host = Encoding.UTF8.GetString(bytes);
                 break;
@@ -58,7 +58,7 @@ public sealed class Socks5Address
                 break;
             }
             default:
-                throw new Socks5Exception($"Неподдерживаемый тип адреса 0x{atyp:X2}");
+                throw new Socks5Exception($"Unsupported address type 0x{atyp:X2}");
         }
         var portBytes = await ReadExactAsync(stream, 2, cancellationToken).ConfigureAwait(false);
         var port = BinaryPrimitives.ReadUInt16BigEndian(portBytes);
@@ -80,7 +80,7 @@ public sealed class Socks5Address
     {
         var buffer = new byte[1];
         var read = await stream.ReadAsync(buffer.AsMemory(0, 1), cancellationToken).ConfigureAwait(false);
-        if (read == 0) throw new Socks5Exception("Соединение закрыто");
+        if (read == 0) throw new Socks5Exception("Connection closed");
         return buffer[0];
     }
 
@@ -92,7 +92,7 @@ public sealed class Socks5Address
         {
             var read = await stream.ReadAsync(buffer.AsMemory(offset, count - offset), cancellationToken)
                 .ConfigureAwait(false);
-            if (read == 0) throw new Socks5Exception("Соединение закрыто");
+            if (read == 0) throw new Socks5Exception("Connection closed");
             offset += read;
         }
         return buffer;
@@ -119,18 +119,18 @@ public static class Socks5
         bool requireAuth, CancellationToken cancellationToken, byte? firstByte = null)
     {
         var version = firstByte ?? await Socks5Address.ReadByteAsync(stream, cancellationToken).ConfigureAwait(false);
-        if (version != Version) throw new Socks5Exception($"Неверная версия SOCKS: {version}");
+        if (version != Version) throw new Socks5Exception($"Invalid SOCKS version: {version}");
         var methodCount = await Socks5Address.ReadByteAsync(stream, cancellationToken).ConfigureAwait(false);
         var methods = await Socks5Address.ReadExactAsync(stream, methodCount, cancellationToken).ConfigureAwait(false);        if (requireAuth)
         {
             if (!methods.Contains((byte)0x02))
             {
                 await stream.WriteAsync(new byte[] { Version, 0xFF }, cancellationToken).ConfigureAwait(false);
-                throw new Socks5Exception("Клиент не поддерживает авторизацию");
+                throw new Socks5Exception("Client does not support authentication");
             }
             await stream.WriteAsync(new byte[] { Version, 0x02 }, cancellationToken).ConfigureAwait(false);
             var authVersion = await Socks5Address.ReadByteAsync(stream, cancellationToken).ConfigureAwait(false);
-            if (authVersion != 0x01) throw new Socks5Exception("Неверная версия авторизации");
+            if (authVersion != 0x01) throw new Socks5Exception("Invalid authentication version");
             var userLength = await Socks5Address.ReadByteAsync(stream, cancellationToken).ConfigureAwait(false);
             var user = Encoding.UTF8.GetString(
                 await Socks5Address.ReadExactAsync(stream, userLength, cancellationToken).ConfigureAwait(false));
@@ -141,14 +141,14 @@ public static class Socks5
                      string.Equals(pass, password ?? "", StringComparison.Ordinal);
             await stream.WriteAsync(new byte[] { 0x01, ok ? (byte)0 : (byte)1 }, cancellationToken)
                 .ConfigureAwait(false);
-            if (!ok) throw new Socks5Exception("Неверный логин или пароль SOCKS");
+            if (!ok) throw new Socks5Exception("Invalid SOCKS username or password");
             return 0x00;
         }
 
         if (!methods.Contains((byte)0x00))
         {
             await stream.WriteAsync(new byte[] { Version, 0xFF }, cancellationToken).ConfigureAwait(false);
-            throw new Socks5Exception("Клиент не поддерживает метод без авторизации");
+            throw new Socks5Exception("Client does not support the no-authentication method");
         }
         await stream.WriteAsync(new byte[] { Version, 0x00 }, cancellationToken).ConfigureAwait(false);
         return 0x00;
@@ -158,7 +158,7 @@ public static class Socks5
         CancellationToken cancellationToken)
     {
         var header = await Socks5Address.ReadExactAsync(stream, 3, cancellationToken).ConfigureAwait(false);
-        if (header[0] != Version) throw new Socks5Exception($"Неверная версия SOCKS: {header[0]}");
+        if (header[0] != Version) throw new Socks5Exception($"Invalid SOCKS version: {header[0]}");
         var target = await Socks5Address.ReadAsync(stream, cancellationToken).ConfigureAwait(false);
         return (header[1], target);
     }

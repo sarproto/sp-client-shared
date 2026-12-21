@@ -52,7 +52,7 @@ public sealed class ProfileEditorViewModel : ObservableObject
         _clientRandom = e.ClientRandom;
         _clientRandomAuthKey = e.ClientRandomAuthKey;
         _dnsText = string.Join(Environment.NewLine, e.DnsUpstreams);
-        Title = existing == null ? "Новый сервер" : "Настройки сервера";
+        Title = existing == null ? "New server" : "Server settings";
         if (!string.IsNullOrWhiteSpace(title)) Title = title;
         TlsProfileOptions = TlsProfiles.All.Select(p => p.ToDisplayName()).ToList();
         RefreshSubscriptionCommand = new AsyncRelayCommand(RefreshSubscriptionAsync, () =>
@@ -245,35 +245,35 @@ public sealed class ProfileEditorViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(endpoint.SubscriptionUrl) && string.IsNullOrWhiteSpace(endpoint.Hostname))
         {
-            error = "Укажите hostname сервера или URL подписки.";
+            error = "Enter the server hostname or subscription URL.";
             return false;
         }
         if (string.IsNullOrWhiteSpace(endpoint.SubscriptionUrl))
         {
             if (endpoint.Addresses.Count == 0)
             {
-                error = "Укажите хотя бы один адрес сервера (ip:port или domain:port).";
+                error = "Enter at least one server address (ip:port or domain:port).";
                 return false;
             }
             if (string.IsNullOrWhiteSpace(endpoint.Username) || string.IsNullOrWhiteSpace(endpoint.Password))
             {
-                error = "Укажите логин и пароль (или используйте подписку).";
+                error = "Enter a username and password (or use a subscription).";
                 return false;
             }
         }
         if (endpoint.ClientRandom.Length > 0 && !IsHexOrMask(endpoint.ClientRandom))
         {
-            error = "Client random должен быть hex-строкой вида aabbcc или aabbcc/16.";
+            error = "Client random must be a hex string like aabbcc or aabbcc/16.";
             return false;
         }
         if (endpoint.ClientRandomAuthKey.Length > 0 && !endpoint.ClientRandomAuthKey.All(Uri.IsHexDigit))
         {
-            error = "Auth key должен быть hex-строкой.";
+            error = "Auth key must be a hex string.";
             return false;
         }
 
         profile.Name = string.IsNullOrWhiteSpace(Name)
-            ? (string.IsNullOrWhiteSpace(endpoint.Hostname) ? "Подписка" : endpoint.Hostname)
+            ? (string.IsNullOrWhiteSpace(endpoint.Hostname) ? "Subscription" : endpoint.Hostname)
             : Name.Trim();
         profile.Group = Group.Trim();
         profile.Notes = Notes.Trim();
@@ -294,7 +294,7 @@ public sealed class ProfileEditorViewModel : ObservableObject
     {
         if (string.IsNullOrWhiteSpace(SubscriptionUrl)) return;
         IsBusy = true;
-        Status = "Загрузка подписки…";
+        Status = "Loading subscription…";
         Error = null;
         try
         {
@@ -318,12 +318,12 @@ public sealed class ProfileEditorViewModel : ObservableObject
             DnsText = string.Join(Environment.NewLine, endpoint.DnsUpstreams);
             if (string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(result.ServerName))
                 Name = result.ServerName!;
-            Status = "Подписка загружена · " + DateTime.Now.ToString("HH:mm:ss");
+            Status = "Subscription loaded · " + DateTime.Now.ToString("HH:mm:ss");
         }
         catch (Exception ex)
         {
             Error = ex.Message;
-            Status = "Не удалось загрузить подписку";
+            Status = "Failed to load the subscription";
         }
         finally
         {

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -41,9 +41,9 @@ public sealed class SubscriptionDocument
         }
         catch (JsonException ex)
         {
-            throw new SubscriptionException("Подписка вернула некорректный JSON: " + ex.Message);
+            throw new SubscriptionException("The subscription returned invalid JSON: " + ex.Message);
         }
-        if (document == null) throw new SubscriptionException("Пустой ответ подписки");
+        if (document == null) throw new SubscriptionException("Empty subscription response");
         document.Validate();
         return document;
     }
@@ -51,9 +51,9 @@ public sealed class SubscriptionDocument
     private void Validate()
     {
         if (Version < 1)
-            throw new SubscriptionException("В подписке отсутствует обязательное поле «version»");
+            throw new SubscriptionException("The subscription is missing the required field \"version\"");
         if (Version > 1)
-            throw new SubscriptionException($"Версия подписки {Version} не поддерживается. Обновите приложение.");
+            throw new SubscriptionException($"Subscription version {Version} is not supported. Please update the application.");
         foreach (var (field, value) in new[]
                  {
                      ("hostname", Hostname), ("address", Address),
@@ -61,12 +61,12 @@ public sealed class SubscriptionDocument
                  })
         {
             if (string.IsNullOrWhiteSpace(value))
-                throw new SubscriptionException($"В подписке отсутствует обязательное поле «{field}»");
+                throw new SubscriptionException($"The subscription is missing the required field \"{field}\"");
         }
         if (UpstreamProtocol is not ("http2" or "http3"))
-            throw new SubscriptionException($"Неизвестный протокол «{UpstreamProtocol}»");
+            throw new SubscriptionException($"Unknown protocol \"{UpstreamProtocol}\"");
         if (!string.IsNullOrWhiteSpace(TlsProfile) && !TlsProfiles.TryParseConfig(TlsProfile, out _))
-            throw new SubscriptionException($"Неизвестный TLS-профиль «{TlsProfile}»");
+            throw new SubscriptionException($"Unknown TLS profile \"{TlsProfile}\"");
     }
 
     public EndpointConfig ApplyTo(EndpointConfig existing)
@@ -103,9 +103,9 @@ public sealed class SubscriptionClient
         string? proxy = null, CancellationToken cancellationToken = default)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri))
-            throw new SubscriptionException("Некорректный URL подписки");
+            throw new SubscriptionException("Invalid subscription URL");
         if (uri.Scheme != Uri.UriSchemeHttps)
-            throw new SubscriptionException("Подписка должна использовать HTTPS");
+            throw new SubscriptionException("The subscription must use HTTPS");
 
         var requestUri = uri;
         string? userInfo = null;
@@ -162,17 +162,17 @@ public sealed class SubscriptionClient
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            throw new SubscriptionException("Не удалось загрузить подписку: " + ex.Message);
+            throw new SubscriptionException("Failed to download the subscription: " + ex.Message);
         }
 
         using (response)
         {
             if (response.StatusCode == HttpStatusCode.Unauthorized)
-                throw new SubscriptionException("Подписка отклонила логин или пароль (HTTP 401)");
+                throw new SubscriptionException("The subscription rejected the username or password (HTTP 401)");
             if (response.StatusCode == HttpStatusCode.Forbidden)
-                throw new SubscriptionException("Подписка отключена на сервере (HTTP 403)");
+                throw new SubscriptionException("The subscription is disabled on the server (HTTP 403)");
             if (!response.IsSuccessStatusCode)
-                throw new SubscriptionException($"Сервер подписки ответил HTTP {(int)response.StatusCode}");
+                throw new SubscriptionException($"The subscription server responded with HTTP {(int)response.StatusCode}");
 
             var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
             var document = SubscriptionDocument.Parse(body);

@@ -1,4 +1,4 @@
-using TrustTunnel.Core.Models;
+﻿using TrustTunnel.Core.Models;
 using TrustTunnel.Core.Platform;
 using TrustTunnel.Core.Routing;
 using TrustTunnel.Core.Utils;
@@ -32,7 +32,7 @@ public sealed class ProfileStore(IAppPaths paths, ISecretProtector secrets)
             profile.Endpoint.SubscriptionUrl = secrets.Unprotect(profile.SubscriptionUrlEncrypted);
             profile.Endpoint.NormalizeAddresses();
             if (string.IsNullOrWhiteSpace(profile.Name))
-                profile.Name = profile.Endpoint.Hostname.Length > 0 ? profile.Endpoint.Hostname : "Новый сервер";
+                profile.Name = profile.Endpoint.Hostname.Length > 0 ? profile.Endpoint.Hostname : "New server";
         }
         return profiles;
     }

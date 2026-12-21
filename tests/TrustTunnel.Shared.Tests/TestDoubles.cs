@@ -185,7 +185,7 @@ internal sealed class FakeEngineManager : IEngineManager
         CancellationToken cancellationToken = default)
     {
         DownloadCalls++;
-        progress?.Report((100, "Готово"));
+        progress?.Report((100, "Done"));
         return Task.FromResult(DownloadResult);
     }
 }

@@ -38,7 +38,7 @@ public sealed class DesktopVpnBackend(
                     if (!string.Equals(process.MainModule?.FileName, engine.ExecutablePath, comparison)) continue;
                     process.Kill(entireProcessTree: true);
                     process.WaitForExit(3000);
-                    AppLog.Info("app", $"Остановлен зависший процесс движка (PID {process.Id})");
+                    AppLog.Info("app", $"Stopped a hung engine process (PID {process.Id})");
                 }
                 catch
                 {

@@ -1,86 +1,88 @@
-# Портирование TrustTunnel UI на macOS, iOS и Android
+# Porting TrustTunnel UI to macOS, iOS and Android
 
-Приложение разделено на **портируемое ядро** и **тонкие платформенные адаптеры**. Всё, что не зависит
-от конкретной ОС (модели, импорт/экспорт, маршрутизация, подписки, управление подключением, авто-переподключение,
-ViewModels), находится в обычных библиотеках `net10.0`. WPF-проект `TrustTunnel.App` и
-`TrustTunnel.Platform.Windows` — лишь одна из возможных «голов» приложения.
+The application is split into a **portable core** and **thin platform adapters**. Everything that does
+not depend on a specific OS (models, import/export, routing, subscriptions, connection control,
+auto-reconnect, ViewModels) lives in plain `net10.0` libraries. The WPF project `TrustTunnel.App` and
+`TrustTunnel.Platform.Windows` are just one of the possible application "heads".
 
-Чтобы получить версию для macOS, iOS или Android, нужно написать **новую UI-голову** и **платформенные
-адаптеры**, не трогая бизнес-логику. Для iOS/Android также нужен свой `IVpnBackend` (нативный туннель
-вместо дочернего процесса `trusttunnel_client`).
+To get a macOS, iOS or Android version, write a **new UI head** and **platform adapters** without
+touching the business logic. iOS/Android also need their own `IVpnBackend` (a native tunnel instead of
+the `trusttunnel_client` child process).
 
-## 1. Слои и проекты
+## 1. Layers and projects
 
 ```text
-┌──────────────────────────── UI-голова (переписывается под платформу) ────────────────────────────┐
-│  TrustTunnel.App (WPF, Windows)          будущие: MAUI / Avalonia / SwiftUI / Jetpack Compose     │
-│  XAML-экраны, трей, темы, диалоги, WPF-реализации сервисов из TrustTunnel.Presentation.Services   │
+┌──────────────────────────── UI head (rewritten per platform) ─────────────────────────────────────┐
+│  TrustTunnel.App (WPF, Windows)      upcoming: MAUI / Avalonia / SwiftUI / Jetpack Compose       │
+│  XAML screens, tray, themes, dialogs, WPF implementations of TrustTunnel.Presentation.Services   │
 └───────────────────────────────────────────────┬───────────────────────────────────────────────────┘
                                                 │
-┌──────────────────────────── Платформенно-независимый слой (net10.0) ─────────────────────────────┐
-│  TrustTunnel.Presentation   ViewModels, команды, IDialogService, IClipboardService,               │
-│                             IShellLauncher, IThemeService, IAppLifecycle, PresentationServices    │
-│  TrustTunnel.AppLogic       ConnectionController: подключение, автопереподключение, подписки,    │
-│                             статусы, трафик, runtime state                                        │
-│  TrustTunnel.Desktop        DesktopVpnBackend: процесс официального движка + локальный роутер     │
-│  TrustTunnel.Routing        SocksRouter: смешанный HTTP/SOCKS5, UDP relay, правила                │
-│  TrustTunnel.Engine         EngineRunner/EngineLocator: запуск процесса движка, разбор логов      │
-│  TrustTunnel.Core           модели, DeepLink, TOML, подписки, правила, хранилища и КОНТРАКТЫ      │
+┌──────────────────────────── Platform-independent layer (net10.0) ────────────────────────────────┐
+│  TrustTunnel.Presentation   ViewModels, commands, IDialogService, IClipboardService,              │
+│                             IShellLauncher, IThemeService, IAppLifecycle, PresentationServices   │
+│  TrustTunnel.AppLogic       ConnectionController: connect, reconnect, subscriptions,              │
+│                             status, traffic, runtime state                                        │
+│  TrustTunnel.Desktop        DesktopVpnBackend: official engine process + local router            │
+│  TrustTunnel.Routing        SocksRouter: mixed HTTP/SOCKS5, UDP relay, rules                      │
+│  TrustTunnel.Engine         EngineRunner/EngineLocator: engine process launch, log parsing       │
+│  TrustTunnel.Core           models, DeepLink, TOML, subscriptions, rules, stores and CONTRACTS    │
 │                             (TrustTunnel.Core.Platform.*)                                         │
 └───────────────────────────────────────────────┬───────────────────────────────────────────────────┘
-                                                │ реализации контрактов
-┌──────────────────────────── Платформенные адаптеры ──────────────────────────────────────────────┐
-│  TrustTunnel.Platform.Windows (net10.0-windows): DPAPI, WinINet, UAC, Registry, Wintun, PID TCP   │
-│  будущие: TrustTunnel.Platform.Mac, .iOS, .Android, .Maui                                       │
+                                                │ contract implementations
+┌──────────────────────────── Platform adapters ────────────────────────────────────────────────────┐
+│  TrustTunnel.Platform.Windows (net10.0-windows): DPAPI, WinINet, UAC, Registry, Wintun, TCP PID   │
+│  upcoming: TrustTunnel.Platform.Mac, .iOS, .Android, .Maui                                        │
 └───────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-| Проект | TFM | Назначение |
+| Project | TFM | Purpose |
 | --- | --- | --- |
-| `src/TrustTunnel.Core` | `net10.0` | Доменные модели, кодеки `tt://`/TOML/JSON, правила и матчер, подписки, `AppState`, хранилища и все интерфейсы-порты в `TrustTunnel.Core.Platform` |
-| `src/TrustTunnel.Engine` | `net10.0` | Запуск/остановка процесса официального движка, загрузка релиза, разбор логов. ОС-специфика — в `IEnginePlatform` |
-| `src/TrustTunnel.Routing` | `net10.0` | Локальный смешанный HTTP/SOCKS5-роутер, UDP relay, статистика |
-| `src/TrustTunnel.Desktop` | `net10.0` | `DesktopVpnBackend`/`DesktopVpnSession` и `ProcessEngineManager`: связка «движок + роутер» для десктопа |
-| `src/TrustTunnel.AppLogic` | `net10.0` | `ConnectionController` — оркестрация сессии, системный прокси, автопереподключение, ping, внешний IP |
-| `src/TrustTunnel.Presentation` | `net10.0` | `MainViewModel`, `DashboardViewModel`, `ServersViewModel`, `RoutingViewModel`, `LogsViewModel`, `SettingsViewModel`, редакторы, `PresentationServices` |
-| `src/TrustTunnel.Platform.Windows` | `net10.0-windows` | Windows-адаптеры: `DpapiSecretProtector`, `WindowsSystemProxy`, `WindowsPrivilegeService`, `WindowsStartupService`, `WindowsProtocolService`, `WindowsProcessResolver`, `WindowsTrafficMeter`, `WindowsEnginePlatform` |
-| `src/TrustTunnel.App` | `net10.0-windows` | WPF-голова: XAML, конвертеры, трей, WPF-диалоги, `AppServices` (composition root) |
+| `src/TrustTunnel.Core` | `net10.0` | Domain models, `tt://`/TOML/JSON codecs, rules and matcher, subscriptions, `AppState`, stores and all port interfaces in `TrustTunnel.Core.Platform` |
+| `src/TrustTunnel.Engine` | `net10.0` | Start/stop of the official engine process, release download, log parsing. OS specifics live in `IEnginePlatform` |
+| `src/TrustTunnel.Routing` | `net10.0` | Local mixed HTTP/SOCKS5 router, UDP relay, statistics |
+| `src/TrustTunnel.Desktop` | `net10.0` | `DesktopVpnBackend`/`DesktopVpnSession` and `ProcessEngineManager`: the "engine + router" bundle for desktop |
+| `src/TrustTunnel.AppLogic` | `net10.0` | `ConnectionController` — session orchestration, system proxy, auto-reconnect, ping, external IP |
+| `src/TrustTunnel.Presentation` | `net10.0` | `MainViewModel`, `DashboardViewModel`, `ServersViewModel`, `RoutingViewModel`, `LogsViewModel`, `SettingsViewModel`, editors, `PresentationServices` |
+| `src/TrustTunnel.Platform.Windows` | `net10.0-windows` | Windows adapters: `DpapiSecretProtector`, `WindowsSystemProxy`, `WindowsPrivilegeService`, `WindowsStartupService`, `WindowsProtocolService`, `WindowsProcessResolver`, `WindowsTrafficMeter`, `WindowsEnginePlatform` |
+| `src/TrustTunnel.App` | `net10.0-windows` | WPF head: XAML, converters, tray, WPF dialogs, `AppServices` (composition root) |
 
-Зависимости направлены только вниз. `TrustTunnel.AppLogic` не знает о `TrustTunnel.Desktop`, `Engine`,
-`Routing` и WPF — это проверяется тестами `tests/TrustTunnel.Tests/ArchitectureTests.cs`.
+Dependencies only point downward. `TrustTunnel.AppLogic` knows nothing about `TrustTunnel.Desktop`,
+`Engine`, `Routing` or WPF — this is guarded by the architecture tests
+(`tests/TrustTunnel.Shared.Tests/ArchitectureTests.cs` in this repository).
 
-## 2. Контракты платформы
+## 2. Platform contracts
 
-Все порты лежат в `src/TrustTunnel.Core/Platform`. Это единственные места, которые нужно реализовать
-для новой ОС.
+All ports live in `src/TrustTunnel.Core/Platform`. These are the only places that have to be implemented
+for a new OS.
 
-| Контракт | Зачем | Windows | macOS | iOS | Android |
+| Contract | Purpose | Windows | macOS | iOS | Android |
 | --- | --- | --- | --- | --- | --- |
-| `IVpnBackend`, `IVpnSession` | Запуск/остановка VPN, события состояния, трафик и счётчики правил | `DesktopVpnBackend` | `DesktopVpnBackend` **или** NetworkExtension | `NEPacketTunnelProvider` + встроенная библиотека TrustTunnel | `VpnService` + встроенная библиотека TrustTunnel |
-| `IAppPaths` | Где лежат `settings.json`, `profiles.json`, `routing.json`, `state.json`, логи, runtime | `AppPaths(%LocalAppData%\TrustTunnelUI, engine\)` | `~/Library/Application Support/TrustTunnelUI` | Контейнер приложения (`FileSystem.AppDataDirectory`) | `Context.FilesDir` |
-| `ISecretProtector` | Шифрование паролей и URL подписок «в покое» | `DpapiSecretProtector` | Keychain Services | Keychain (`kSecClassGenericPassword`) | Android Keystore / EncryptedSharedPreferences |
-| `ISystemProxy` | Включение/восстановление системного прокси в Proxy-режиме | `WindowsSystemProxy` (WinINet) | `networksetup`/SystemConfiguration | `UnsupportedSystemProxy` | `UnsupportedSystemProxy` |
-| `IProcessResolver` | Правила по имени процесса | `WindowsProcessResolver` (TCP owner-PID) | libproc / `nettop` (если нужно) | `NullProcessResolver` | `NullProcessResolver` |
-| `IPrivilegeService` | Проверка/повышение прав для TUN | `WindowsPrivilegeService` (UAC) | `IsElevationSupported=false`, `IsElevated=true` | `IsElevationSupported=false`, `IsElevated=true` | `IsElevationSupported=false`, `IsElevated=true` |
-| `IStartupService` | Автозапуск при входе | `WindowsStartupService` (Registry Run) | LaunchAgent / `SMAppService` | не поддерживается | не поддерживается (или WorkManager) |
-| `IUrlProtocolService` | Регистрация `tt://` | `WindowsProtocolService` | `CFBundleURLTypes` в `Info.plist` | `CFBundleURLTypes` в `Info.plist` | `<intent-filter>` в `AndroidManifest.xml` |
-| `ITrafficMeter` | Байты TUN-адаптера для графика | `WindowsTrafficMeter` | `getifaddrs`/sysctl | `NEPacketTunnelFlow` | `TrafficStats`/учёт в `VpnService` |
-| `INetworkProbe` | TCP ping и внешний IP | `NetworkProbe` (общий) | `NetworkProbe` | `NetworkProbe` | `NetworkProbe` |
-| `IEngineManager` | Поиск/загрузка движка и информация о нём в настройках | `ProcessEngineManager` + `WindowsEnginePlatform` | `ProcessEngineManager` с macOS-платформой или заглушка для встроенной библиотеки | заглушка «встроен в приложение» | заглушка «встроен в приложение» |
-| `IUiDispatcher` | Маршалинг в UI-поток | `WpfUiDispatcher` | `MainThread.BeginInvokeOnMainThread` (MAUI) | `MainThread.BeginInvokeOnMainThread` | `MainThread.BeginInvokeOnMainThread` |
+| `IVpnBackend`, `IVpnSession` | Start/stop VPN, state events, traffic and rule counters | `DesktopVpnBackend` | `DesktopVpnBackend` **or** NetworkExtension | `NEPacketTunnelProvider` + embedded TrustTunnel library | `VpnService` + embedded TrustTunnel library |
+| `IAppPaths` | Where `settings.json`, `profiles.json`, `routing.json`, `state.json`, logs and runtime live | `AppPaths(%LocalAppData%\TrustTunnelUI, engine\)` | `~/Library/Application Support/TrustTunnelUI` | App container (`FileSystem.AppDataDirectory`) | `Context.FilesDir` |
+| `ISecretProtector` | Encryption of passwords and subscription URLs at rest | `DpapiSecretProtector` | Keychain Services | Keychain (`kSecClassGenericPassword`) | Android Keystore / EncryptedSharedPreferences |
+| `ISystemProxy` | Enable/restore the system proxy in Proxy mode | `WindowsSystemProxy` (WinINet) | `networksetup`/SystemConfiguration | `UnsupportedSystemProxy` | `UnsupportedSystemProxy` |
+| `IProcessResolver` | Process-name routing rules | `WindowsProcessResolver` (TCP owner PID) | libproc / `nettop` (if needed) | `NullProcessResolver` | `NullProcessResolver` |
+| `IPrivilegeService` | Privilege check/elevation for TUN | `WindowsPrivilegeService` (UAC) | `IsElevationSupported=false`, `IsElevated=true` | `IsElevationSupported=false`, `IsElevated=true` | `IsElevationSupported=false`, `IsElevated=true` |
+| `IStartupService` | Launch at login | `WindowsStartupService` (Registry Run) | LaunchAgent / `SMAppService` | not supported | not supported (or WorkManager) |
+| `IUrlProtocolService` | `tt://` registration | `WindowsProtocolService` | `CFBundleURLTypes` in `Info.plist` | `CFBundleURLTypes` in `Info.plist` | `<intent-filter>` in `AndroidManifest.xml` |
+| `ITrafficMeter` | TUN adapter bytes for the chart | `WindowsTrafficMeter` | `getifaddrs`/sysctl | `NEPacketTunnelFlow` | `TrafficStats`/accounting in `VpnService` |
+| `INetworkProbe` | TCP ping and external IP | `NetworkProbe` (shared) | `NetworkProbe` | `NetworkProbe` | `NetworkProbe` |
+| `IEngineManager` | Engine discovery/download and engine info in settings | `ProcessEngineManager` + `WindowsEnginePlatform` | `ProcessEngineManager` with the macOS platform or an "embedded library" stub | "embedded in the app" stub | "embedded in the app" stub |
+| `IUiDispatcher` | Marshalling to the UI thread | `WpfUiDispatcher` | `MainThread.BeginInvokeOnMainThread` (MAUI) | `MainThread.BeginInvokeOnMainThread` | `MainThread.BeginInvokeOnMainThread` |
 
-Контракты UI-уровня лежат в `TrustTunnel.Presentation.Services`:
+UI-level contracts live in `TrustTunnel.Presentation.Services`:
 
-- `IDialogService` — редакторы профиля/правила/импорта, `Confirm`, `Info`, `OpenFile`/`SaveFile`
-  с **нейтральными** `FilePickerFilter` (без WPF-синтаксиса `*.toml|*.toml`).
-- `IClipboardService` — асинхронные `GetTextAsync`/`SetTextAsync`.
-- `IShellLauncher` — открыть папку или URL.
-- `IThemeService` — применить `AppTheme` (`Dark`/`Light`/`System`).
-- `IAppLifecycle` — версия, имя платформы для экрана настроек, `Shutdown()` после перезапуска с правами.
+- `IDialogService` — profile/rule/import editors, `Confirm`, `Info`, `OpenFile`/`SaveFile` with
+  **neutral** `FilePickerFilter` values (no WPF syntax like `*.toml|*.toml`).
+- `IClipboardService` — asynchronous `GetTextAsync`/`SetTextAsync`.
+- `IShellLauncher` — open a folder or URL.
+- `IThemeService` — apply `AppTheme` (`Dark`/`Light`/`System`).
+- `IAppLifecycle` — version, platform name for the settings screen, `Shutdown()` after an elevated restart.
 
-## 3. Ключевая идея: `IVpnBackend` вместо процесса движка
+## 3. Key idea: `IVpnBackend` instead of the engine process
 
-`ConnectionController` не запускает `trusttunnel_client` и не поднимает `SocksRouter` напрямую. Он делает:
+`ConnectionController` does not start `trusttunnel_client` and does not bring up `SocksRouter` directly.
+Instead it does:
 
 ```csharp
 var request = new VpnSessionRequest
@@ -92,55 +94,57 @@ var request = new VpnSessionRequest
     Routing = routing.Clone(),
 };
 var session = backend.CreateSession(request);
-await session.StartAsync(ct);   // завершается в состоянии Connected или бросает исключение
+await session.StartAsync(ct);   // completes in the Connected state or throws
 // session.StateChanged / session.ProcessExited / session.Traffic
 ```
 
-Поэтому:
+Therefore:
 
-- **Windows / macOS (desktop)**: `TrustTunnel.Desktop.DesktopVpnBackend` пишет TOML, запускает
-  официальный `trusttunnel_client`, в Proxy-режиме поднимает `SocksRouter` и отдаёт его статистику.
-- **iOS**: дочерние процессы запрещены. Реализуйте `IVpnSession`, который передаёт конфигурацию в
-  `NEPacketTunnelProvider` (extension) и запускает TrustTunnel как встроенную Rust/C-библиотеку
-  (или через сокет к extension). События `Connected/Recovering/WaitingForNetwork/Failed` берите из
-  состояния туннеля, `Traffic` — из счётчиков `NEPacketTunnelFlow`.
-- **Android**: реализуйте `IVpnSession` поверх `VpnService` + встроенной библиотеки TrustTunnel.
-  `Traffic` — из `VpnService`/`TrafficStats`, `Recovering`/`WaitingForNetwork` — из вашей логики.
-- **macOS**: можно переиспользовать `DesktopVpnBackend` (если движок собирается под macOS и
-  допустим запуск процесса), а можно сделать аналог iOS на `NEPacketTunnelProvider`.
+- **Windows / macOS (desktop)**: `TrustTunnel.Desktop.DesktopVpnBackend` writes the TOML, starts the
+  official `trusttunnel_client`, brings up `SocksRouter` in Proxy mode and exposes its statistics.
+- **iOS**: child processes are forbidden. Implement `IVpnSession` that passes the configuration to a
+  `NEPacketTunnelProvider` extension and runs TrustTunnel as an embedded Rust/C library (or over a
+  socket to the extension). Take the `Connected/Recovering/WaitingForNetwork/Failed` events from the
+  tunnel state and `Traffic` from the `NEPacketTunnelFlow` counters.
+- **Android**: implement `IVpnSession` on top of `VpnService` + the embedded TrustTunnel library.
+  `Traffic` comes from `VpnService`/`TrafficStats`; `Recovering`/`WaitingForNetwork` come from your own
+  logic.
+- **macOS**: you can reuse `DesktopVpnBackend` (if the engine builds for macOS and spawning a process is
+  allowed), or build an iOS-like implementation on `NEPacketTunnelProvider`.
 
-`DesktopVpnBackend` не ссылается на Windows API и сам по себе портируем на macOS/Linux — ему нужны
-только `IEnginePlatform` (имя бинарника, маркер ассета релиза, список runtime-файлов, способ
-отправить SIGINT) и `ProcessEngineManager`.
+`DesktopVpnBackend` does not reference Windows APIs and is itself portable to macOS/Linux — it only
+needs `IEnginePlatform` (binary name, release asset marker, runtime file list, a way to send SIGINT)
+and `ProcessEngineManager`.
 
-## 4. Что уже готово к переиспользованию
+## 4. What is already ready for reuse
 
-- Модели `Profile`, `EndpointConfig`, `AppSettings`, `RoutingRule`, `RoutingSettings` и JSON-хранилища —
-  формат `settings.json`/`profiles.json`/`routing.json`/`state.json` одинаков на всех платформах.
+- `Profile`, `EndpointConfig`, `AppSettings`, `RoutingRule`, `RoutingSettings` models and the JSON
+  stores — the format of `settings.json`/`profiles.json`/`routing.json`/`state.json` is the same on
+  every platform.
 - `DeepLinkCodec` (`tt://` v1/v2), `ProfileImporter`, `ClientConfigWriter` (TOML), `SubscriptionClient`.
-- `RuleMatcher`, `RulePresets`, `RoutingCompiler`, `SocksRouter` (HTTP+SOCKS5+UDP) — полностью на BCL.
-- `EngineLocator`/`EngineRunner` — работают с любым процессом, ОС-детали вынесены в `IEnginePlatform`.
-- `ConnectionController`: подписки, повторные подключения (до 5 попыток), kill switch, восстановление
-  после сбоя, системный прокси (если `ISystemProxy.IsSupported`), ping, внешний IP, трафик.
-- Все ViewModels и команды: `MainViewModel`, `DashboardViewModel`, `ServersViewModel`,
-  `RoutingViewModel`, `LogsViewModel`, `SettingsViewModel`, редакторы профиля/правила/импорта.
-- `AppLog` конфигурируется через `AppLog.Configure(IAppPaths)`; без конфигурации пишет только в память.
-- `TestDoubles.cs` в тестах — пример полностью in-memory хоста без WPF/Windows: `TestHarness`
-  собирает `PresentationServices` с фейковыми `IVpnBackend`, `ISystemProxy` и UI-сервисами.
-  Его можно взять за основу composition root для новой головы.
+- `RuleMatcher`, `RulePresets`, `RoutingCompiler`, `SocksRouter` (HTTP+SOCKS5+UDP) — pure BCL.
+- `EngineLocator`/`EngineRunner` — work with any process; OS details are isolated in `IEnginePlatform`.
+- `ConnectionController`: subscriptions, reconnect attempts (up to 5), kill switch, crash recovery,
+  system proxy (when `ISystemProxy.IsSupported`), ping, external IP, traffic.
+- All ViewModels and commands: `MainViewModel`, `DashboardViewModel`, `ServersViewModel`,
+  `RoutingViewModel`, `LogsViewModel`, `SettingsViewModel`, profile/rule/import editors.
+- `AppLog` is configured via `AppLog.Configure(IAppPaths)`; without configuration it only logs to memory.
+- `TestDoubles.cs` in the tests is an example of a fully in-memory host without WPF/Windows:
+  `TestHarness` assembles `PresentationServices` with fake `IVpnBackend`, `ISystemProxy` and UI
+  services. It can serve as the base for the composition root of a new head.
 
-## 5. Чек-лист порта (например, на .NET MAUI)
+## 5. Porting checklist (for example, to .NET MAUI)
 
-1. Создайте MAUI-проект с целевыми платформами `net10.0-maccatalyst;net10.0-ios;net10.0-android`
-   (и при необходимости отдельный `net10.0-macos`/Avalonia для неупакованного macOS).
-2. Подключите **только портируемые проекты**:
-   `TrustTunnel.Core`, `TrustTunnel.Engine`, `TrustTunnel.Routing`, `TrustTunnel.Desktop`
-   (только если платформа умеет запускать процесс движка), `TrustTunnel.AppLogic`,
-   `TrustTunnel.Presentation`. `TrustTunnel.Platform.Windows` и `TrustTunnel.App` не подключайте.
-3. Реализуйте адаптеры из таблицы раздела 2 в отдельном проекте `TrustTunnel.Platform.<OS>`.
-   Для iOS/Android реализуйте `IVpnBackend`/`IVpnSession` поверх нативного VPN API.
-4. В `MauiProgram.cs` или аналоге соберите `PresentationServices` (как в
-   `src/TrustTunnel.App/Services/AppServices.cs`):
+1. Create a MAUI project targeting `net10.0-maccatalyst;net10.0-ios;net10.0-android` (and, if needed,
+   a separate `net10.0-macos`/Avalonia project for an unpackaged macOS app).
+2. Reference **only the portable projects**: `TrustTunnel.Core`, `TrustTunnel.Engine`,
+   `TrustTunnel.Routing`, `TrustTunnel.Desktop` (only if the platform may spawn the engine process),
+   `TrustTunnel.AppLogic`, `TrustTunnel.Presentation`. Do not reference `TrustTunnel.Platform.Windows`
+   or `TrustTunnel.App`.
+3. Implement the adapters from the table in section 2 in a separate `TrustTunnel.Platform.<OS>`
+   project. For iOS/Android implement `IVpnBackend`/`IVpnSession` on top of the native VPN API.
+4. In `MauiProgram.cs` or an equivalent, assemble `PresentationServices` (as in
+   `src/TrustTunnel.App/Services/AppServices.cs` of `ttui-client-windows`):
    ```csharp
    var paths = new AppPaths(FileSystem.AppDataDirectory, Path.Combine(AppContext.BaseDirectory, "engine"));
    paths.EnsureRoot();
@@ -151,41 +155,43 @@ await session.StartAsync(ct);   // завершается в состоянии 
    var services = new PresentationServices { /* ... */ };
    var main = new MainViewModel(services);
    ```
-5. Сделайте XAML/Compose/SwiftUI-экраны по `MainViewModel`: пять разделов (`dashboard`, `servers`,
-   `routing`, `logs`, `settings`), `CurrentPage`/`NavItems`, привязки те же, что в `src/TrustTunnel.App/Views`.
-   Иконки: `NavItem.IconKey` (`dashboard`, `servers`, `routing`, `logs`, `settings`); `NavItem.Glyph` —
-   только для WPF (Segoe MDL2). Для графиков используйте `DashboardViewModel.DownloadPoints`/`UploadPoints`.
-6. Диалоги: `IDialogService.EditProfile/EditRule/ImportConfig` открывают ваши страницы/модальные окна
-   и возвращают те же модели; `FilePickerFilter` конвертируйте в UTI/UTType (iOS/macOS) или MIME
-   (Android). Редакторы уже готовы: `ProfileEditorViewModel`, `RuleEditorViewModel`, `ImportViewModel`.
-7. Платформенные интеграции:
-   - **macOS**: `Info.plist` с `CFBundleURLTypes` для `tt`; Keychain; системный прокси через
-     `networksetup`/SystemConfiguration; при необходимости LaunchAgent.
-   - **iOS**: `Info.plist` с `CFBundleURLTypes`; App Group + Keychain Sharing для обмена секретами с
-     extension; entitlement `com.apple.developer.networking.networkextension` (packet-tunnel);
-     `NEPacketTunnelProvider` в отдельном target; никаких дочерних процессов.
-   - **Android**: `AndroidManifest.xml`: `<intent-filter>` для `tt://` и `android.net.VpnService`;
-     `VpnService` + foreground service; Keystore; файлы — во внутреннем `FilesDir`.
-8. Проверьте, что `settings.json` с Windows открывается на новой платформе: пароли в формате
-   `dpapi1:` на другой ОС не расшифруются (это ожидаемо — пользователь вводит их заново), а
-   `plain1:` читается общим `Base64SecretProtector`/`DpapiSecretProtector`. Для переноса профилей
-   используйте `tt://` deep-link или экспорт правил JSON.
+5. Build the XAML/Compose/SwiftUI screens around `MainViewModel`: five sections (`dashboard`,
+   `servers`, `routing`, `logs`, `settings`), `CurrentPage`/`NavItems`, with the same bindings as in
+   `src/TrustTunnel.App/Views`. Icons: `NavItem.IconKey` (`dashboard`, `servers`, `routing`, `logs`,
+   `settings`); `NavItem.Glyph` is WPF-only (Segoe MDL2). For charts use
+   `DashboardViewModel.DownloadPoints`/`UploadPoints`.
+6. Dialogs: `IDialogService.EditProfile/EditRule/ImportConfig` open your pages/modal windows and return
+   the same models; convert `FilePickerFilter` to UTI/UTType (iOS/macOS) or MIME types (Android). The
+   editors are ready: `ProfileEditorViewModel`, `RuleEditorViewModel`, `ImportViewModel`.
+7. Platform integrations:
+   - **macOS**: `Info.plist` with `CFBundleURLTypes` for `tt`; Keychain; system proxy via
+     `networksetup`/SystemConfiguration; LaunchAgent if needed.
+   - **iOS**: `Info.plist` with `CFBundleURLTypes`; App Group + Keychain Sharing to share secrets with
+     the extension; entitlement `com.apple.developer.networking.networkextension` (packet-tunnel);
+     `NEPacketTunnelProvider` in a separate target; no child processes.
+   - **Android**: `AndroidManifest.xml`: `<intent-filter>` for `tt://` and `android.net.VpnService`;
+     `VpnService` + foreground service; Keystore; files in the internal `FilesDir`.
+8. Make sure `settings.json` from Windows opens on the new platform: passwords in the `dpapi1:` format
+   cannot be decrypted on another OS (expected — the user re-enters them), while `plain1:` is read by
+   the shared `Base64SecretProtector`/`DpapiSecretProtector`. To move profiles, use `tt://` deep links
+   or the rules JSON export.
 
-## 6. Ограничения и что придётся написать руками
+## 6. Limitations and what has to be written by hand
 
-- **iOS/Android**: нельзя использовать `DesktopVpnBackend`; нужен нативный VPN-backend и сборка
-  TrustTunnel под мобильные архитектуры. Правила по процессам и системный HTTP-прокси на мобильных
-  платформах обычно недоступны — UI уже показывает предупреждения для TUN-режима.
-- **macOS**: если приложение распространяется в sandbox/App Store, запуск отдельного бинарника и
-  `networksetup` могут быть запрещены — используйте `NEPacketTunnelProvider` и `UnsupportedSystemProxy`.
-- **WPF-специфика**, которую нужно заменить в новой голове: XAML-представления, `TrayService`,
-  `ThemeManager`, `MessageDialog`, `ProfileEditorWindow`/`RuleEditorWindow`/`ImportWindow`,
-  `Sparkline`, конвертеры, `App.xaml.cs` (single-instance mutex/named pipe, `--screenshot`).
-  Ничего из этого не требуется бизнес-логике.
-- **Тесты**: `dotnet test TrustTunnel.Shared.slnx` проверяет ядро, роутер, движок, подписки,
-  `ConnectionController` и ViewModels на фейковых платформах, сквозной запуск `DesktopVpnBackend`
-  с тестовым движком, а также запрет WPF/WinForms/Windows-зависимостей в портируемых сборках.
-  Windows-специфичные тесты (DPAPI, системный прокси, официальный движок) лежат в репозитории
-  `ttui-client-windows`. Для новой головы достаточно повторить `TestHarness` со своими адаптерами.
-- На машине, где готовился этот рефакторинг, не установлены .NET MAUI workloads, поэтому MAUI-проект
-  не добавлялся в решение: все портируемые библиотеки собираются как `net10.0` и проверены тестами.
+- **iOS/Android**: `DesktopVpnBackend` cannot be used; a native VPN backend and a TrustTunnel build for
+  mobile architectures are required. Process rules and the system HTTP proxy are usually unavailable
+  on mobile platforms — the UI already shows warnings for TUN mode.
+- **macOS**: if the app is distributed in a sandbox/App Store, spawning a separate binary and running
+  `networksetup` may be forbidden — use `NEPacketTunnelProvider` and `UnsupportedSystemProxy`.
+- **WPF specifics** to replace in a new head: XAML views, `TrayService`, `ThemeManager`,
+  `MessageDialog`, `ProfileEditorWindow`/`RuleEditorWindow`/`ImportWindow`, `Sparkline`, converters,
+  `App.xaml.cs` (single-instance mutex/named pipe, `--screenshot`). None of this is needed by the
+  business logic.
+- **Tests**: `dotnet test TrustTunnel.Shared.slnx` (75 tests) checks the core, router, engine,
+  subscriptions, `ConnectionController` and ViewModels on fake platforms, the end-to-end
+  `DesktopVpnBackend` start with the fake engine, and the ban on WPF/WinForms/Windows dependencies in
+  the portable assemblies. Windows-specific tests (DPAPI, system proxy, the official engine) live in
+  the `ttui-client-windows` repository. For a new head it is enough to mirror `TestHarness` with your
+  own adapters.
+- The machine that prepared this refactoring had no .NET MAUI workloads installed, so no MAUI project
+  was added to the solution: all portable libraries build as `net10.0` and are covered by tests.

@@ -1,4 +1,4 @@
-using System.Net;
+﻿using System.Net;
 using System.Net.Sockets;
 using System.Text.RegularExpressions;
 using TrustTunnel.Core.Models;
@@ -49,14 +49,14 @@ public sealed class RuleMatcher
             if (!ProtocolMatches(rule.Protocol, context.Protocol)) continue;
             if (!RuleMatches(rule, host, context)) continue;
             return new RoutingDecision(rule.Action, rule,
-                string.IsNullOrWhiteSpace(rule.Name) ? "правило" : rule.Name);
+                string.IsNullOrWhiteSpace(rule.Name) ? "rule" : rule.Name);
         }
 
         if (_settings().BypassPrivateNetworks && IsPrivateOrLocal(host, context.Address))
-            return new RoutingDecision(RuleAction.Direct, null, "локальная сеть");
+            return new RoutingDecision(RuleAction.Direct, null, "local network");
 
         var final = _settings().FinalAction;
-        return new RoutingDecision(final, null, final == RuleAction.Direct ? "по умолчанию напрямую" : "по умолчанию через VPN");
+        return new RoutingDecision(final, null, final == RuleAction.Direct ? "direct by default" : "via VPN by default");
     }
 
     private static bool ProtocolMatches(RuleProtocol ruleProtocol, RuleProtocol traffic) =>

@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace TrustTunnel.Core.Models;
 
@@ -38,7 +38,7 @@ public static class TlsProfiles
         TlsProfile.Firefox => "Firefox",
         TlsProfile.OkHttp => "OkHttp",
         TlsProfile.OpenSsl => "OpenSSL",
-        TlsProfile.BoringSsl => "BoringSSL (без маскировки)",
+        TlsProfile.BoringSsl => "BoringSSL (no masquerading)",
         _ => profile.ToString(),
     };
 
@@ -223,7 +223,7 @@ public sealed class EndpointConfig
 public sealed class Profile
 {
     public Guid Id { get; set; } = Guid.NewGuid();
-    public string Name { get; set; } = "Новый сервер";
+    public string Name { get; set; } = "New server";
     public string Group { get; set; } = "";
     public string Notes { get; set; } = "";
     public EndpointConfig Endpoint { get; set; } = new();
@@ -259,7 +259,7 @@ public sealed class Profile
         get
         {
             var host = Endpoint.DisplayHost;
-            return string.IsNullOrWhiteSpace(host) ? "адрес не указан" : host;
+            return string.IsNullOrWhiteSpace(host) ? "address not specified" : host;
         }
     }
 

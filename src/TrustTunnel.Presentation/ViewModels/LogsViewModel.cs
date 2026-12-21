@@ -61,7 +61,7 @@ public sealed class LogsViewModel : ObservableObject
     public RelayCommand RefreshCommand { get; }
 
     public bool IsEmpty => Entries.Count == 0;
-    public string CountText => Entries.Count == 1 ? "1 запись" : $"{Entries.Count} записей";
+    public string CountText => Entries.Count == 1 ? "1 entry" : $"{Entries.Count} entries";
 
     public string Search
     {
@@ -163,7 +163,7 @@ public sealed class LogsViewModel : ObservableObject
     {
         try
         {
-            var fileName = _dialogs.SaveFile("Экспорт журнала", [FilePickerFilters.LogText],
+            var fileName = _dialogs.SaveFile("Export log", [FilePickerFilters.LogText],
                 $"trusttunnel-log-{DateTime.Now:yyyyMMdd-HHmm}.txt");
             if (fileName == null) return;
             var text = new StringBuilder();
@@ -172,7 +172,7 @@ public sealed class LogsViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            AppLog.Warn("ui", "Экспорт журнала: " + ex.Message);
+            AppLog.Warn("ui", "Export log: " + ex.Message);
         }
     }
 

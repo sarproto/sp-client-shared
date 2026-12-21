@@ -77,7 +77,7 @@ public sealed class DesktopVpnSession(
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_state != VpnSessionState.Stopped) throw new InvalidOperationException("Сессия уже запущена");
+            if (_state != VpnSessionState.Stopped) throw new InvalidOperationException("The session is already running");
             _stopping = false;
             _lastError = null;
             _warnings = [];
@@ -92,7 +92,7 @@ public sealed class DesktopVpnSession(
 
             var engineInfo = engineManager.Find(settings.EnginePath)
                              ?? throw new BackendUnavailableException(
-                                 "Не найден движок TrustTunnel. Загрузите официальный клиент в настройках.");
+                                 "TrustTunnel engine not found. Download the official client in Settings.");
 
             var vpnMode = "general";
             var exclusions = new List<string>();
@@ -187,14 +187,14 @@ public sealed class DesktopVpnSession(
     {
         if (_state == VpnSessionState.Connected) return;
         if (_state == VpnSessionState.Failed)
-            throw new VpnSessionException(_lastError ?? "Движок завершил работу с ошибкой");
+            throw new VpnSessionException(_lastError ?? "The engine exited with an error");
 
         var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Handler(VpnSessionState state)
         {
             if (state == VpnSessionState.Connected) tcs.TrySetResult(true);
             else if (state == VpnSessionState.Failed)
-                tcs.TrySetException(new VpnSessionException(_lastError ?? "Движок завершил работу с ошибкой"));
+                tcs.TrySetException(new VpnSessionException(_lastError ?? "The engine exited with an error"));
         }
 
         StateChanged += Handler;
@@ -203,7 +203,7 @@ public sealed class DesktopVpnSession(
             // Re-check after subscribing: the engine may already have connected before this point.
             if (_state == VpnSessionState.Connected) tcs.TrySetResult(true);
             else if (_state == VpnSessionState.Failed)
-                tcs.TrySetException(new VpnSessionException(_lastError ?? "Движок завершил работу с ошибкой"));
+                tcs.TrySetException(new VpnSessionException(_lastError ?? "The engine exited with an error"));
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeoutCts.CancelAfter(timeout);
             await tcs.Task.WaitAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -211,7 +211,7 @@ public sealed class DesktopVpnSession(
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new VpnSessionException(_lastError ??
-                "Сервер не подтвердил подключение за 50 секунд. Проверьте адрес, логин, пароль и сертификат.");
+                "The server did not confirm the connection within 50 seconds. Check the address, username, password and certificate.");
         }
         finally
         {
@@ -237,7 +237,7 @@ public sealed class DesktopVpnSession(
                 if (_state is VpnSessionState.Starting or VpnSessionState.Ready or VpnSessionState.Connecting
                     or VpnSessionState.Connected or VpnSessionState.Recovering or VpnSessionState.WaitingForNetwork)
                 {
-                    _lastError ??= _engine?.LastError ?? "Движок завершил работу с ошибкой";
+                    _lastError ??= _engine?.LastError ?? "The engine exited with an error";
                     SetState(VpnSessionState.Failed);
                 }
                 break;
@@ -247,7 +247,7 @@ public sealed class DesktopVpnSession(
     private void OnEngineProcessExited(int exitCode)
     {
         if (_stopping) return;
-        _lastError ??= _engine?.LastError ?? $"Движок завершил работу (код {exitCode})";
+        _lastError ??= _engine?.LastError ?? $"The engine exited (code {exitCode})";
         if (_state is not (VpnSessionState.Stopping or VpnSessionState.Stopped))
             SetState(VpnSessionState.Failed);
         ProcessExited?.Invoke(exitCode);

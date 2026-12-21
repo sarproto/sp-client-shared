@@ -44,11 +44,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         NavItems =
         [
-            new NavItem { Key = "dashboard", Title = "Главная", IconKey = "dashboard", Glyph = "\uE80F", Page = Dashboard },
-            new NavItem { Key = "servers", Title = "Серверы", IconKey = "servers", Glyph = "\uE968", Page = Servers },
-            new NavItem { Key = "routing", Title = "Маршрутизация", IconKey = "routing", Glyph = "\uE9D5", Page = Routing },
-            new NavItem { Key = "logs", Title = "Журнал", IconKey = "logs", Glyph = "\uE8A5", Page = Logs },
-            new NavItem { Key = "settings", Title = "Настройки", IconKey = "settings", Glyph = "\uE713", Page = Settings },
+            new NavItem { Key = "dashboard", Title = "Home", IconKey = "dashboard", Glyph = "\uE80F", Page = Dashboard },
+            new NavItem { Key = "servers", Title = "Servers", IconKey = "servers", Glyph = "\uE968", Page = Servers },
+            new NavItem { Key = "routing", Title = "Routing", IconKey = "routing", Glyph = "\uE9D5", Page = Routing },
+            new NavItem { Key = "logs", Title = "Logs", IconKey = "logs", Glyph = "\uE8A5", Page = Logs },
+            new NavItem { Key = "settings", Title = "Settings", IconKey = "settings", Glyph = "\uE713", Page = Settings },
         ];
         _currentNav = NavItems[0];
 
@@ -88,24 +88,24 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string CurrentTitle => CurrentNav.Title;
     public string CurrentSubtitle => CurrentNav.Key switch
     {
-        "dashboard" => "Подключение и статистика",
-        "servers" => "Ваши серверы и подписки",
-        "routing" => "Какие сайты идут через VPN",
-        "logs" => "События приложения и движка",
-        "settings" => "Приложение, сеть и движок",
+        "dashboard" => "Connection and statistics",
+        "servers" => "Your servers and subscriptions",
+        "routing" => "Which sites go through the VPN",
+        "logs" => "Application and engine events",
+        "settings" => "Application, network and engine",
         _ => "",
     };
 
     public string Version => _services.Lifecycle.Version;
-    public string SidebarServer => _state.SelectedProfile?.Name ?? "Сервер не выбран";
+    public string SidebarServer => _state.SelectedProfile?.Name ?? "No server selected";
     public string SidebarStatus => _connection.State switch
     {
-        ConnectionState.Connected => _connection.Mode == ConnectionMode.Tun ? "TUN подключён" : "Proxy подключён",
-        ConnectionState.Connecting => "Подключение…",
-        ConnectionState.Reconnecting => "Переподключение…",
-        ConnectionState.Disconnecting => "Отключение…",
-        ConnectionState.Error => "Ошибка",
-        _ => "Не подключено",
+        ConnectionState.Connected => _connection.Mode == ConnectionMode.Tun ? "TUN connected" : "Proxy connected",
+        ConnectionState.Connecting => "Connecting…",
+        ConnectionState.Reconnecting => "Reconnecting…",
+        ConnectionState.Disconnecting => "Disconnecting…",
+        ConnectionState.Error => "Error",
+        _ => "Not connected",
     };
     public string SidebarMode => _state.Settings.Mode == ConnectionMode.Tun ? "TUN" : "PROXY";
     public ConnectionState SidebarState => _connection.State;

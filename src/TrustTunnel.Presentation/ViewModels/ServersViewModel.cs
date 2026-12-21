@@ -31,14 +31,14 @@ public sealed class ProfileItem : ObservableObject
     public string Protocol => Profile.ProtocolBadge;
     public string Tls => Profile.Endpoint.TlsProfile.ToDisplayName();
     public bool HasSubscription => Profile.HasSubscription;
-    public string Group => string.IsNullOrWhiteSpace(Profile.Group) ? "Без группы" : Profile.Group;
-    public string SubscriptionText => Profile.HasSubscription ? "Подписка" : "Статический ключ";
-    public string DetailsText => $"{Protocol} · {Tls}" + (HasSubscription ? " · подписка" : "");
-    public string PingText => _ping > 0 ? $"{_ping} мс" : "—";
+    public string Group => string.IsNullOrWhiteSpace(Profile.Group) ? "Ungrouped" : Profile.Group;
+    public string SubscriptionText => Profile.HasSubscription ? "Subscription" : "Static key";
+    public string DetailsText => $"{Protocol} · {Tls}" + (HasSubscription ? " · subscription" : "");
+    public string PingText => _ping > 0 ? $"{_ping} ms" : "—";
     public bool IsActive { get => _isActive; set => Set(ref _isActive, value); }
     public bool IsConnected { get => _isConnected; set => Set(ref _isConnected, value); }
     public string LastRefreshText { get => _lastRefreshText; private set => Set(ref _lastRefreshText, value); }
-    public string StatusText => IsConnected ? "Подключено" : IsActive ? "Выбран" : "";
+    public string StatusText => IsConnected ? "Connected" : IsActive ? "Selected" : "";
     public string Notes => Profile.Notes;
 
     public void SetPing(int ping)
@@ -51,12 +51,12 @@ public sealed class ProfileItem : ObservableObject
     {
         if (!Profile.HasSubscription)
         {
-            LastRefreshText = "Без подписки";
+            LastRefreshText = "No subscription";
             return;
         }
         LastRefreshText = DateTimeOffset.TryParse(Profile.Endpoint.SubscriptionLastFetchedAt, out var fetched)
-            ? "Обновлено " + Humanize.Relative(fetched)
-            : "Подписка не загружена";
+            ? "Updated " + Humanize.Relative(fetched)
+            : "Subscription not loaded";
     }
 
     public void RefreshAll()
@@ -113,7 +113,7 @@ public sealed class ServersViewModel : ObservableObject
     public bool HasItems => _allItems.Count > 0;
     public bool IsEmpty => _allItems.Count == 0;
     public int Count => _allItems.Count;
-    public string CountText => Count == 1 ? "1 сервер" : $"{Count} серверов";
+    public string CountText => Count == 1 ? "1 server" : $"{Count} servers";
 
     public string SearchText
     {
@@ -189,8 +189,8 @@ public sealed class ServersViewModel : ObservableObject
         var isLive = _connection.State is ConnectionState.Connected or ConnectionState.Connecting or ConnectionState.Reconnecting;
         if (isLive && active != null && active.Id != item.Id)
         {
-            var ok = _dialogs.Confirm("Сменить сервер?",
-                "Текущее соединение будет перезапущено с выбранным сервером.", "Переключить");
+            var ok = _dialogs.Confirm("Switch server?",
+                "The current connection will be restarted with the selected server.", "Switch");
             if (!ok) return;
             _state.SelectProfile(item.Profile);
             UpdateActiveFlags();
@@ -207,13 +207,13 @@ public sealed class ServersViewModel : ObservableObject
 
     private void AddManual()
     {
-        var profile = _dialogs.EditProfile(null, "Новый сервер");
+        var profile = _dialogs.EditProfile(null, "New server");
         if (profile == null) return;
         _state.AddProfile(profile);
         Reload();
         _state.SelectProfile(profile);
         _dashboard.NotifyProfileChanged();
-        _dialogs.Info("Сервер добавлен", $"«{profile.Name}» сохранён. Нажмите «Подключить» на главной странице.");
+        _dialogs.Info("Server added", $"\"{profile.Name}\" has been saved. Click \"Connect\" on the Home page.");
     }
 
     private void ImportText(string? initial, bool subscriptionMode)
@@ -224,7 +224,7 @@ public sealed class ServersViewModel : ObservableObject
 
     private void AddFromFile()
     {
-        var path = _dialogs.OpenFile("Выберите конфигурацию TrustTunnel", [FilePickerFilters.Config]);
+        var path = _dialogs.OpenFile("Choose a TrustTunnel configuration", [FilePickerFilters.Config]);
         if (path == null) return;
         try
         {
@@ -234,7 +234,7 @@ public sealed class ServersViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _dialogs.Info("Не удалось импортировать", ex.Message);
+            _dialogs.Info("Import failed", ex.Message);
         }
     }
 
@@ -245,7 +245,7 @@ public sealed class ServersViewModel : ObservableObject
             var text = await _clipboard.GetTextAsync();
             if (string.IsNullOrWhiteSpace(text))
             {
-                _dialogs.Info("Буфер обмена пуст", "Скопируйте tt:// ссылку или TOML-конфигурацию.");
+                _dialogs.Info("Clipboard is empty", "Copy a tt:// link or a TOML configuration.");
                 return;
             }
             var result = ProfileImporter.Import(text);
@@ -253,7 +253,7 @@ public sealed class ServersViewModel : ObservableObject
         }
         catch (Exception ex)
         {
-            _dialogs.Info("Не удалось импортировать", ex.Message);
+            _dialogs.Info("Import failed", ex.Message);
         }
     }
 
@@ -262,7 +262,7 @@ public sealed class ServersViewModel : ObservableObject
         try
         {
             var profile = result.Profile;
-            if (string.IsNullOrWhiteSpace(profile.Name) || profile.Name == "Импортированный сервер")
+            if (string.IsNullOrWhiteSpace(profile.Name) || profile.Name == "Imported server")
                 profile.Name = profile.Endpoint.Hostname;
 
             _state.AddProfile(profile);
@@ -276,9 +276,9 @@ public sealed class ServersViewModel : ObservableObject
 
             if (result.Rules.Count > 0)
             {
-                var apply = _dialogs.Confirm("Импортировать правила?",
-                    $"В конфигурации найдено правил маршрутизации: {result.Rules.Count}. Добавить их к текущим?",
-                    "Добавить");
+                var apply = _dialogs.Confirm("Import rules?",
+                    $"Routing rules found in the configuration: {result.Rules.Count}. Add them to the current ones?",
+                    "Add");
                 if (apply)
                 {
                     foreach (var rule in result.Rules)
@@ -296,27 +296,27 @@ public sealed class ServersViewModel : ObservableObject
                 Reload();
                 if (!refresh.Success)
                 {
-                    _dialogs.Info("Сервер добавлен, но подписка не загрузилась",
-                        refresh.Message + "\n\nПрофиль сохранён — обновите подписку позже.");
+                    _dialogs.Info("Server added, but the subscription failed to load",
+                        refresh.Message + "\n\nThe profile has been saved — refresh the subscription later.");
                 }
             }
 
             var warnings = string.Join("\n", result.Warnings);
-            _dialogs.Info("Импорт завершён",
-                $"Сервер «{profile.Name}» добавлен." + (warnings.Length > 0 ? "\n\n" + warnings : ""));
+            _dialogs.Info("Import complete",
+                $"Server \"{profile.Name}\" has been added." + (warnings.Length > 0 ? "\n\n" + warnings : ""));
             _state.SelectProfile(profile);
             _dashboard.NotifyProfileChanged();
         }
         catch (Exception ex)
         {
-            _dialogs.Info("Ошибка импорта", ex.Message);
+            _dialogs.Info("Import error", ex.Message);
         }
     }
 
     private void Edit(ProfileItem? item)
     {
         if (item == null) return;
-        var edited = _dialogs.EditProfile(item.Profile, "Настройки сервера");
+        var edited = _dialogs.EditProfile(item.Profile, "Server settings");
         if (edited == null) return;
         _state.ReplaceProfile(edited);
         Reload();
@@ -326,9 +326,9 @@ public sealed class ServersViewModel : ObservableObject
     private async Task DeleteAsync(ProfileItem? item)
     {
         if (item == null) return;
-        var ok = _dialogs.Confirm("Удалить сервер?",
-            $"«{item.Name}» будет удалён вместе с сохранёнными параметрами подключения.",
-            "Удалить", danger: true);
+        var ok = _dialogs.Confirm("Delete server?",
+            $"\"{item.Name}\" will be deleted together with the saved connection parameters.",
+            "Delete", danger: true);
         if (!ok) return;
         if (item.Id == _connection.CurrentProfile?.Id &&
             _connection.State is ConnectionState.Connected or ConnectionState.Connecting)
@@ -354,7 +354,7 @@ public sealed class ServersViewModel : ObservableObject
         var ping = await _connection.PingProfileAsync(item.Profile);
         item.SetPing(ping);
         if (ping < 0)
-            _dialogs.Info("Сервер недоступен", $"Не удалось подключиться к {item.Host} по TCP.");
+            _dialogs.Info("Server unavailable", $"Failed to connect to {item.Host} over TCP.");
     }
 
     private async Task RefreshAsync(ProfileItem? item)
@@ -362,13 +362,13 @@ public sealed class ServersViewModel : ObservableObject
         if (item == null) return;
         if (!item.HasSubscription)
         {
-            _dialogs.Info("Нет подписки", "Этот сервер добавлен вручную, обновлять нечего.");
+            _dialogs.Info("No subscription", "This server was added manually; there is nothing to refresh.");
             return;
         }
         var result = await _connection.RefreshSubscriptionAsync(item.Profile);
         item.RefreshAll();
         Reload();
-        _dialogs.Info(result.Success ? "Подписка обновлена" : "Ошибка обновления", result.Message);
+        _dialogs.Info(result.Success ? "Subscription updated" : "Update error", result.Message);
         _dashboard.NotifyProfileChanged();
     }
 
@@ -379,12 +379,12 @@ public sealed class ServersViewModel : ObservableObject
         {
             var link = DeepLinkCodec.Encode(item.Profile.Endpoint, item.Profile.Name);
             await _clipboard.SetTextAsync(link);
-            _dialogs.Info("Ссылка скопирована",
-                "tt:// ссылка с параметрами сервера находится в буфере обмена. Обращайтесь с ней как с паролем.");
+            _dialogs.Info("Link copied",
+                "The tt:// link with the server parameters is in the clipboard. Treat it like a password.");
         }
         catch (Exception ex)
         {
-            _dialogs.Info("Ошибка", ex.Message);
+            _dialogs.Info("Error", ex.Message);
         }
     }
 

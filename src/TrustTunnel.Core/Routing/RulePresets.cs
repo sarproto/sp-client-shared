@@ -1,4 +1,4 @@
-using TrustTunnel.Core.Models;
+﻿using TrustTunnel.Core.Models;
 
 namespace TrustTunnel.Core.Routing;
 
@@ -9,37 +9,37 @@ public static class RulePresets
 {
     public static IReadOnlyList<RoutingPreset> All { get; } =
     [
-        new("all-vpn", "Всё через VPN",
-            "Весь трафик идёт через туннель. Локальная сеть остаётся напрямую.",
+        new("all-vpn", "Everything via VPN",
+            "All traffic goes through the tunnel. The local network stays direct.",
             [], RuleAction.Proxy, ReplaceAll: true),
-        new("only-selected", "Только выбранные сайты",
-            "Напрямую всё, кроме правил со значением VPN. Добавьте нужные домены.",
+        new("only-selected", "Selected sites only",
+            "Everything direct except rules with the VPN action. Add the domains you need.",
             [], RuleAction.Direct, ReplaceAll: true),
-        new("ru-direct", "Российские сайты напрямую",
-            "Домены .ru/.рф и популярные российские сервисы не идут через VPN. Снижает нагрузку и ускоряет доступ.",
+        new("ru-direct", "Russian sites direct",
+            "Domains in .ru/.рф and popular Russian services bypass the VPN. Reduces load and speeds up access.",
             [
-                Rule(RuleTargetType.DomainSuffix, "ru, рф, su, yandex.ru, ya.ru, vk.com, ok.ru, mail.ru, avito.ru, ozon.ru, wildberries.ru, gosuslugi.ru, sber.ru, tinkoff.ru, kinopoisk.ru, rutube.ru, ria.ru, lenta.ru, rbc.ru, habr.com, dzen.ru", RuleAction.Direct, "Российские сайты"),
-                Rule(RuleTargetType.IpCidr, "geoip:ru", RuleAction.Direct, "Российские IP"),
+                Rule(RuleTargetType.DomainSuffix, "ru, рф, su, yandex.ru, ya.ru, vk.com, ok.ru, mail.ru, avito.ru, ozon.ru, wildberries.ru, gosuslugi.ru, sber.ru, tinkoff.ru, kinopoisk.ru, rutube.ru, ria.ru, lenta.ru, rbc.ru, habr.com, dzen.ru", RuleAction.Direct, "Russian sites"),
+                Rule(RuleTargetType.IpCidr, "geoip:ru", RuleAction.Direct, "Russian IPs"),
             ]),
-        new("vpn-social", "Соцсети и мессенджеры через VPN",
-            "Популярные сервисы, доступ к которым часто ограничен, идут через туннель при итоговом действии «Напрямую».",
+        new("vpn-social", "Social networks and messengers via VPN",
+            "Popular services that are often restricted go through the tunnel when the final action is Direct.",
             [
-                Rule(RuleTargetType.DomainSuffix, "instagram.com, facebook.com, x.com, twitter.com, youtube.com, youtu.be, discord.com, discord.gg, telegram.org, t.me, whatsapp.com, linkedin.com, medium.com, reddit.com, soundcloud.com, spotify.com, netflix.com, github.com", RuleAction.Proxy, "Соцсети через VPN"),
+                Rule(RuleTargetType.DomainSuffix, "instagram.com, facebook.com, x.com, twitter.com, youtube.com, youtu.be, discord.com, discord.gg, telegram.org, t.me, whatsapp.com, linkedin.com, medium.com, reddit.com, soundcloud.com, spotify.com, netflix.com, github.com", RuleAction.Proxy, "Social networks via VPN"),
             ]),
-        new("block-ads", "Блокировать рекламу и трекеры",
-            "Известные рекламные и аналитические домены блокируются на уровне прокси-маршрутизатора.",
-            [Rule(RuleTargetType.DomainSuffix, AdsDomains, RuleAction.Block, "Реклама и трекеры")]),
-        new("block-quic", "Блокировать QUIC (UDP/443)",
-            "Заставляет браузеры переключиться на TCP, чтобы трафик корректно шёл через прокси.",
+        new("block-ads", "Block ads and trackers",
+            "Known advertising and analytics domains are blocked at the proxy router level.",
+            [Rule(RuleTargetType.DomainSuffix, AdsDomains, RuleAction.Block, "Ads and trackers")]),
+        new("block-quic", "Block QUIC (UDP/443)",
+            "Forces browsers to switch to TCP so traffic goes through the proxy correctly.",
             [Rule(RuleTargetType.Port, "443", RuleAction.Block, "QUIC", RuleProtocol.Udp)]),
-        new("lan-direct", "Локальная сеть напрямую",
-            "Локальные и частные адреса не отправляются в туннель.",
-            [Rule(RuleTargetType.IpCidr, "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, ::1/128, fc00::/7, fe80::/10", RuleAction.Direct, "Локальная сеть")]),
-        new("bypass-torrents", "Торренты напрямую",
-            "Клиенты qBittorrent, Transmission, uTorrent и Deluge исключаются из прокси.",
-            [Rule(RuleTargetType.ProcessName, "qbittorrent, transmission, utorrent, deluge, bittorrent", RuleAction.Direct, "Торрент-клиенты")]),
-        new("telegram-direct", "Telegram напрямую",
-            "Telegram-клиент не идёт через VPN (полезно при локальном прокси в самом Telegram).",
+        new("lan-direct", "Local network direct",
+            "Local and private addresses are not sent through the tunnel.",
+            [Rule(RuleTargetType.IpCidr, "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 127.0.0.0/8, 169.254.0.0/16, 100.64.0.0/10, ::1/128, fc00::/7, fe80::/10", RuleAction.Direct, "Local network")]),
+        new("bypass-torrents", "Torrents direct",
+            "qBittorrent, Transmission, uTorrent and Deluge clients are excluded from the proxy.",
+            [Rule(RuleTargetType.ProcessName, "qbittorrent, transmission, utorrent, deluge, bittorrent", RuleAction.Direct, "Torrent clients")]),
+        new("telegram-direct", "Telegram direct",
+            "The Telegram client bypasses the VPN (useful when Telegram itself uses a local proxy).",
             [Rule(RuleTargetType.ProcessName, "telegram", RuleAction.Direct, "Telegram")]),
     ];
 

@@ -1,4 +1,4 @@
-using System.Text;
+﻿using System.Text;
 using TrustTunnel.Core.Models;
 
 namespace TrustTunnel.Core.DeepLink;
@@ -24,14 +24,14 @@ public static class DeepLinkCodec
 
     public static DeepLinkResult DecodeResult(string uri)
     {
-        if (string.IsNullOrWhiteSpace(uri)) throw new DeepLinkException("Пустая ссылка");
+        if (string.IsNullOrWhiteSpace(uri)) throw new DeepLinkException("Empty link");
         uri = uri.Trim();
         if (!uri.StartsWith("tt://", StringComparison.OrdinalIgnoreCase))
-            throw new DeepLinkException("Ссылка должна начинаться с tt://");
+            throw new DeepLinkException("The link must start with tt://");
 
         var payload = uri[5..];
         if (payload.StartsWith('?')) payload = payload[1..];
-        if (payload.Length == 0) throw new DeepLinkException("В ссылке нет данных");
+        if (payload.Length == 0) throw new DeepLinkException("The link contains no data");
 
         byte[] data;
         try
@@ -43,10 +43,10 @@ public static class DeepLinkCodec
         }
         catch (Exception ex)
         {
-            throw new DeepLinkException("Не удалось декодировать Base64url: " + ex.Message);
+            throw new DeepLinkException("Failed to decode Base64url: " + ex.Message);
         }
 
-        if (data.Length > 512 * 1024) throw new DeepLinkException("Слишком большой размер данных");
+        if (data.Length > 512 * 1024) throw new DeepLinkException("Data is too large");
 
         var result = new EndpointConfig();
         var position = 0;
@@ -63,7 +63,7 @@ public static class DeepLinkCodec
             var tag = ReadVarInt(data, ref position);
             var length = ReadVarInt(data, ref position);
             if (length > int.MaxValue || position + (int)length > data.Length)
-                throw new DeepLinkException("Повреждённая структура ссылки");
+                throw new DeepLinkException("Corrupted link structure");
             var value = data.AsSpan(position, (int)length);
             position += (int)length;
 
@@ -129,17 +129,17 @@ public static class DeepLinkCodec
         }
 
         if (version is > MaxSupportedVersion)
-            throw new DeepLinkException($"Версия ссылки {version} не поддерживается. Обновите приложение.");
+            throw new DeepLinkException($"Link version {version} is not supported. Please update the application.");
 
         if (!string.IsNullOrWhiteSpace(result.SubscriptionUrl) &&
             !result.SubscriptionUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            throw new DeepLinkException("URL подписки должен начинаться с https://");
+            throw new DeepLinkException("The subscription URL must start with https://");
 
         if (string.IsNullOrWhiteSpace(hostname) || string.IsNullOrWhiteSpace(username) ||
             string.IsNullOrWhiteSpace(password) || addresses.Count == 0)
         {
             if (string.IsNullOrWhiteSpace(result.SubscriptionUrl))
-                throw new DeepLinkException("В ссылке отсутствуют обязательные параметры подключения");
+                throw new DeepLinkException("The link is missing required connection parameters");
         }
 
         result.Hostname = hostname ?? "";
@@ -236,10 +236,10 @@ public static class DeepLinkCodec
 
     private static ulong ReadVarInt(ReadOnlySpan<byte> data, ref int position)
     {
-        if (position >= data.Length) throw new DeepLinkException("Неожиданный конец данных");
+        if (position >= data.Length) throw new DeepLinkException("Unexpected end of data");
         var first = data[position++];
         var length = 1 << (first >> 6);
-        if (position + length - 1 > data.Length) throw new DeepLinkException("Повреждённый varint");
+        if (position + length - 1 > data.Length) throw new DeepLinkException("Corrupted varint");
         ulong value = (ulong)(first & 0x3F);
         for (var i = 1; i < length; i++) value = (value << 8) | data[position++];
         return value;
@@ -260,7 +260,7 @@ public static class DeepLinkCodec
         while (position < value.Length)
         {
             var length = (int)ReadVarInt(value, ref position);
-            if (length < 0 || position + length > value.Length) throw new DeepLinkException("Повреждённый список строк");
+            if (length < 0 || position + length > value.Length) throw new DeepLinkException("Corrupted string list");
             result.Add(Utf8.GetString(value.Slice(position, length)));
             position += length;
         }

@@ -32,14 +32,14 @@ public sealed class RuleEditorViewModel : ObservableObject
         _value = _rule.Value;
         _notes = _rule.Notes;
         _enabled = _rule.Enabled;
-        TargetOptions = ["Домен и поддомены", "Ключевое слово в домене", "Regex по домену", "IP-адрес или CIDR", "Порт или диапазон", "Имя процесса"];
-        ProtocolOptions = ["TCP и UDP", "Только TCP", "Только UDP"];
-        ActionOptions = ["Через VPN", "Напрямую", "Заблокировать"];
+        TargetOptions = ["Domain and subdomains", "Domain keyword", "Domain regex", "IP address or CIDR", "Port or range", "Process name"];
+        ProtocolOptions = ["TCP and UDP", "TCP only", "UDP only"];
+        ActionOptions = ["Via VPN", "Direct", "Block"];
         IsNew = existing == null;
     }
 
     public bool IsNew { get; }
-    public string Title => IsNew ? "Новое правило" : "Правило маршрутизации";
+    public string Title => IsNew ? "New rule" : "Routing rule";
     public IReadOnlyList<string> TargetOptions { get; }
     public IReadOnlyList<string> ProtocolOptions { get; }
     public IReadOnlyList<string> ActionOptions { get; }
@@ -106,12 +106,12 @@ public sealed class RuleEditorViewModel : ObservableObject
 
     public string ValueHint => (RuleTargetType)_targetIndex switch
     {
-        RuleTargetType.DomainSuffix => "Домены через запятую или каждый с новой строки. Совпадает с доменом и всеми поддоменами.",
-        RuleTargetType.DomainKeyword => "Подстрока в имени домена, например «google» или «ads».",
-        RuleTargetType.DomainRegex => "Регулярное выражение .NET, применяется к имени домена.",
-        RuleTargetType.IpCidr => "IP или CIDR. Поддерживаются 192.168.0.0/16 и geoip:ru, geoip:cn, geoip:private.",
-        RuleTargetType.Port => "Порты через запятую: 443, 8000-8100, *:53.",
-        _ => "Имена процессов без .exe, можно маску: chrome, telegram, qbit*.",
+        RuleTargetType.DomainSuffix => "Comma-separated domains, or one per line. Matches the domain and all subdomains.",
+        RuleTargetType.DomainKeyword => "Substring in the domain name, for example \"google\" or \"ads\".",
+        RuleTargetType.DomainRegex => ".NET regular expression applied to the domain name.",
+        RuleTargetType.IpCidr => "IP or CIDR. Supports 192.168.0.0/16 and geoip:ru, geoip:cn, geoip:private.",
+        RuleTargetType.Port => "Comma-separated ports: 443, 8000-8100, *:53.",
+        _ => "Process names without .exe, wildcards allowed: chrome, telegram, qbit*.",
     };
 
     public string ValueExample => (RuleTargetType)_targetIndex switch
@@ -145,14 +145,14 @@ public sealed class RuleEditorViewModel : ObservableObject
 
         if (rule.Value.Length == 0)
         {
-            error = "Заполните значение правила.";
+            error = "Enter the rule value.";
             return false;
         }
 
         var entries = RuleMatcher.Entries(rule.Value).ToList();
         if (entries.Count == 0)
         {
-            error = "Значение не содержит ни одной записи.";
+            error = "The value contains no entries.";
             return false;
         }
         switch (rule.Target)
@@ -166,7 +166,7 @@ public sealed class RuleEditorViewModel : ObservableObject
                     }
                     catch (ArgumentException ex)
                     {
-                        error = $"Некорректный regex «{entry}»: {ex.Message}";
+                        error = $"Invalid regex \"{entry}\": {ex.Message}";
                         return false;
                     }
                 }
@@ -178,12 +178,12 @@ public sealed class RuleEditorViewModel : ObservableObject
                     var ipPart = entry.Contains('/') ? entry[..entry.IndexOf('/')] : entry;
                     if (!IPAddress.TryParse(ipPart, out _))
                     {
-                        error = $"Некорректный IP или CIDR: «{entry}»";
+                        error = $"Invalid IP or CIDR: \"{entry}\"";
                         return false;
                     }
                     if (entry.Contains('/') && !int.TryParse(entry[(entry.IndexOf('/') + 1)..], out var prefix))
                     {
-                        error = $"Некорректный префикс CIDR: «{entry}»";
+                        error = $"Invalid CIDR prefix: \"{entry}\"";
                         return false;
                     }
                 }
@@ -198,13 +198,13 @@ public sealed class RuleEditorViewModel : ObservableObject
                         if (parts.Length != 2 || !int.TryParse(parts[0], out var from) ||
                             !int.TryParse(parts[1], out var to) || from is < 0 or > 65535 || to is < 0 or > 65535)
                         {
-                            error = $"Некорректный диапазон портов: «{entry}»";
+                            error = $"Invalid port range: \"{entry}\"";
                             return false;
                         }
                     }
                     else if (!int.TryParse(value, out var port) || port is < 0 or > 65535)
                     {
-                        error = $"Некорректный порт: «{entry}»";
+                        error = $"Invalid port: \"{entry}\"";
                         return false;
                     }
                 }

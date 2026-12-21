@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+﻿using System.Collections.Concurrent;
 using System.Text;
 using TrustTunnel.Core.Models;
 using TrustTunnel.Core.Platform;
@@ -37,7 +37,7 @@ public static class AppLog
         if (_started) return;
         _started = true;
         _paths?.EnsureRoot();
-        Info("app", "TrustTunnel UI запущен");
+        Info("app", "TrustTunnel UI started");
     }
 
     public static IReadOnlyList<LogEntry> Snapshot()

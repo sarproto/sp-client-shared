@@ -74,12 +74,12 @@ public sealed class SettingsViewModel : ObservableObject
         });
         RestartElevatedCommand = new RelayCommand(() =>
         {
-            var ok = _dialogs.Confirm("Перезапуск от администратора",
-                "Приложение будет закрыто и запущено с правами администратора. Текущее соединение прервётся.",
-                "Перезапустить");
+            var ok = _dialogs.Confirm("Restart as administrator",
+                "The application will close and restart with administrator rights. The current connection will be interrupted.",
+                "Restart");
             if (!ok) return;
             if (_privileges.RelaunchElevated("--elevated")) _lifecycle.Shutdown();
-            else _dialogs.Info("Отменено", "Запрос прав администратора был отменён.");
+            else _dialogs.Info("Cancelled", "The administrator rights request was cancelled.");
         });
         SetModeCommand = new AsyncRelayCommand(async parameter =>
         {
@@ -89,8 +89,8 @@ public sealed class SettingsViewModel : ObservableObject
             var profile = _connection.CurrentProfile ?? _state.SelectedProfile;
             if (wasConnected)
             {
-                var ok = _dialogs.Confirm("Сменить режим подключения?",
-                    "Текущее соединение будет перезапущено с новым режимом.", "Переключить");
+                var ok = _dialogs.Confirm("Switch connection mode?",
+                    "The current connection will be restarted with the new mode.", "Switch");
                 if (!ok)
                 {
                     Raise(nameof(IsTunMode), nameof(IsProxyMode));
@@ -128,8 +128,8 @@ public sealed class SettingsViewModel : ObservableObject
     public bool IsElevated => _privileges.IsElevated;
     public bool IsElevationSupported => _privileges.IsElevationSupported;
     public string ElevationText => !_privileges.IsElevationSupported
-        ? "Повышение прав не требуется"
-        : IsElevated ? "Запущено с правами администратора" : "Обычные права (TUN недоступен)";
+        ? "Elevation not required"
+        : IsElevated ? "Running as administrator" : "Standard privileges (TUN unavailable)";
     public string ConfigFolder => _paths.Root;
 
     public int ThemeIndex
@@ -394,7 +394,7 @@ public sealed class SettingsViewModel : ObservableObject
                 }
                 catch (Exception ex)
                 {
-                    _dialogs.Info("Ошибка", ex.Message);
+                    _dialogs.Info("Error", ex.Message);
                 }
             }
             _state.SaveSettings();
@@ -452,8 +452,8 @@ public sealed class SettingsViewModel : ObservableObject
         var info = _engineManager.Find(_state.Settings.EnginePath);
         EngineFound = info != null;
         EngineStatus = info == null
-            ? "Движок не найден — скачайте официальный TrustTunnel Client"
-            : info.IsBundled ? "Встроенный движок готов" : "Внешний движок";
+            ? "Engine not found — download the official TrustTunnel Client"
+            : info.IsBundled ? "Bundled engine is ready" : "External engine";
         EngineVersion = info == null ? "" : info.Version;
         if (info != null)
         {
@@ -471,7 +471,7 @@ public sealed class SettingsViewModel : ObservableObject
         if (IsDownloading) return;
         IsDownloading = true;
         DownloadProgress = 0;
-        DownloadStatus = "Подготовка…";
+        DownloadStatus = "Preparing…";
         try
         {
             var progress = new Progress<(double Percent, string Status)>(p =>
@@ -480,19 +480,19 @@ public sealed class SettingsViewModel : ObservableObject
                 DownloadStatus = p.Status;
             });
             var result = await _engineManager.DownloadLatestAsync(progress);
-            DownloadStatus = $"Установлена версия {result.Version}";
-            AppLog.Info("engine", "Движок обновлён: " + result.Version);
+            DownloadStatus = $"Version {result.Version} installed";
+            AppLog.Info("engine", "Engine updated: " + result.Version);
             RefreshEngineInfo();
-            _dialogs.Info("Движок установлен",
-                $"Официальный TrustTunnel Client {result.Version} готов к использованию.");
+            _dialogs.Info("Engine installed",
+                $"Official TrustTunnel Client {result.Version} is ready to use.");
         }
         catch (Exception ex)
         {
-            DownloadStatus = "Ошибка загрузки";
-            AppLog.Error("engine", "Не удалось скачать движок", ex);
-            _dialogs.Info("Не удалось скачать движок", ex.Message +
-                "\n\nМожно скачать архив вручную со страницы github.com/TrustTunnel/TrustTunnelClient/releases " +
-                $"и указать путь к {_engineManager.ExecutableFileName}.");
+            DownloadStatus = "Download error";
+            AppLog.Error("engine", "Failed to download the engine", ex);
+            _dialogs.Info("Failed to download the engine", ex.Message +
+                "\n\nYou can download the archive manually from github.com/TrustTunnel/TrustTunnelClient/releases " +
+                $"and specify the path to {_engineManager.ExecutableFileName}.");
         }
         finally
         {
@@ -503,11 +503,11 @@ public sealed class SettingsViewModel : ObservableObject
     private void LocateEngine()
     {
         var fileName = _engineManager.ExecutableFileName;
-        var path = _dialogs.OpenFile($"Выберите {fileName}", [FilePickerFilters.EngineExecutable(fileName)]);
+        var path = _dialogs.OpenFile($"Select {fileName}", [FilePickerFilters.EngineExecutable(fileName)]);
         if (path == null) return;
         if (!Path.GetFileName(path).Equals(fileName, StringComparison.OrdinalIgnoreCase))
         {
-            _dialogs.Info("Неверный файл", $"Выберите именно {fileName}.");
+            _dialogs.Info("Invalid file", $"Select {fileName} specifically.");
             return;
         }
         EnginePath = path;
@@ -518,14 +518,14 @@ public sealed class SettingsViewModel : ObservableObject
     {
         foreach (var profile in _state.Profiles.Where(p => p.HasSubscription).ToList())
             await _connection.RefreshSubscriptionAsync(profile);
-        _dialogs.Info("Подписки", "Обновление подписок завершено. Подробности — в журнале.");
+        _dialogs.Info("Subscriptions", "Subscription refresh completed. See the log for details.");
     }
 
     private void ResetSettings()
     {
-        var ok = _dialogs.Confirm("Сбросить настройки?",
-            "Настройки приложения вернутся к значениям по умолчанию. Серверы и правила останутся на месте.",
-            "Сбросить", danger: true);
+        var ok = _dialogs.Confirm("Reset settings?",
+            "Application settings will return to their defaults. Servers and rules will stay intact.",
+            "Reset", danger: true);
         if (!ok) return;
         var defaults = new AppSettings { LastProfileId = _state.Settings.LastProfileId };
         var keep = _state.Settings;
@@ -591,7 +591,7 @@ public sealed class SettingsViewModel : ObservableObject
     {
         var selected = _state.Settings.AutoConnectProfileId;
         AutoConnectChoices.Clear();
-        AutoConnectChoices.Add(new ProfileChoice { Id = Guid.Empty, Name = "Не выбран" });
+        AutoConnectChoices.Add(new ProfileChoice { Id = Guid.Empty, Name = "None" });
         foreach (var profile in _state.Profiles)
             AutoConnectChoices.Add(new ProfileChoice { Id = profile.Id, Name = profile.Name });
         _selectedAutoConnect = AutoConnectChoices.FirstOrDefault(c => c.Id == selected) ?? AutoConnectChoices[0];

@@ -80,7 +80,7 @@ public sealed class AsyncRelayCommand : ICommand
         }
         catch (Exception ex)
         {
-            AppLog.Error("ui", "Ошибка команды: " + ex.Message);
+            AppLog.Error("ui", "Command error: " + ex.Message);
         }
         finally
         {

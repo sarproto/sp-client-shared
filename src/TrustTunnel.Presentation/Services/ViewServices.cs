@@ -16,11 +16,11 @@ public sealed record FilePickerFilter(string Name, IReadOnlyList<string> Extensi
 public static class FilePickerFilters
 {
     public static readonly FilePickerFilter Config =
-        new("Конфигурации", [".toml", ".json", ".txt", ".conf", ".link"]);
+        new("Configurations", [".toml", ".json", ".txt", ".conf", ".link"]);
 
     public static readonly FilePickerFilter RulesJson = new("JSON", [".json"]);
 
-    public static readonly FilePickerFilter LogText = new("Текстовый файл", [".log", ".txt"]);
+    public static readonly FilePickerFilter LogText = new("Text file", [".log", ".txt"]);
 
     public static FilePickerFilter EngineExecutable(string fileName) =>
         new(fileName, [fileName, ".exe"]);

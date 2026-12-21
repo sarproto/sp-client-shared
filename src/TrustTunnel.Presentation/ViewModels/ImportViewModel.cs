@@ -84,30 +84,30 @@ public sealed class ImportViewModel : ObservableObject
             Kind = result.Kind switch
             {
                 ImportKind.DeepLink => "tt:// deep-link",
-                ImportKind.SubscriptionUrl => "Подписка по URL",
-                ImportKind.SubscriptionJson => "JSON подписки",
-                _ => "TOML-конфигурация",
+                ImportKind.SubscriptionUrl => "Subscription URL",
+                ImportKind.SubscriptionJson => "Subscription JSON",
+                _ => "TOML configuration",
             };
             var builder = new StringBuilder();
-            builder.AppendLine("Название: " + result.Profile.Name);
+            builder.AppendLine("Name: " + result.Profile.Name);
             if (result.Profile.Endpoint.Hostname.Length > 0)
                 builder.AppendLine("Hostname: " + result.Profile.Endpoint.Hostname);
             if (result.Profile.Endpoint.Addresses.Count > 0)
-                builder.AppendLine("Адрес: " + string.Join(", ", result.Profile.Endpoint.Addresses));
-            builder.AppendLine("Протокол: " + (result.Profile.Endpoint.UpstreamProtocol == UpstreamProtocol.Http3
+                builder.AppendLine("Address: " + string.Join(", ", result.Profile.Endpoint.Addresses));
+            builder.AppendLine("Protocol: " + (result.Profile.Endpoint.UpstreamProtocol == UpstreamProtocol.Http3
                 ? "HTTP/3 (QUIC)"
                 : "HTTP/2 (TLS)"));
-            builder.AppendLine("TLS-профиль: " + result.Profile.Endpoint.TlsProfile.ToDisplayName());
+            builder.AppendLine("TLS profile: " + result.Profile.Endpoint.TlsProfile.ToDisplayName());
             if (result.Profile.Endpoint.SubscriptionUrl.Length > 0)
-                builder.AppendLine("Подписка: да");
+                builder.AppendLine("Subscription: yes");
             if (result.Profile.Endpoint.DnsUpstreams.Count > 0)
                 builder.AppendLine("DNS: " + string.Join(", ", result.Profile.Endpoint.DnsUpstreams));
             if (result.Mode != null)
-                builder.AppendLine("Режим: " + (result.Mode == ConnectionMode.Tun ? "TUN" : "Proxy"));
+                builder.AppendLine("Mode: " + (result.Mode == ConnectionMode.Tun ? "TUN" : "Proxy"));
             if (result.Rules.Count > 0)
-                builder.AppendLine("Правила: " + result.Rules.Count);
+                builder.AppendLine("Rules: " + result.Rules.Count);
             if (result.Warnings.Count > 0)
-                builder.AppendLine("Предупреждения: " + string.Join("; ", result.Warnings));
+                builder.AppendLine("Warnings: " + string.Join("; ", result.Warnings));
             Preview = builder.ToString().TrimEnd();
         }
         catch (Exception ex)

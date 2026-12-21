@@ -1,4 +1,4 @@
-using TrustTunnel.Core.Models;
+﻿using TrustTunnel.Core.Models;
 
 namespace TrustTunnel.Core.Platform;
 
@@ -76,7 +76,7 @@ public sealed class ElevationRequiredException : Exception
     public string Arguments { get; }
 
     public ElevationRequiredException(string arguments)
-        : base("Для этого режима требуются права администратора.")
+        : base("This mode requires administrator rights.")
     {
         Arguments = arguments;
     }

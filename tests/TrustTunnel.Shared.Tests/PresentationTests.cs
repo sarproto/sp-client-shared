@@ -14,24 +14,24 @@ public class PresentationTests
         using var main = new MainViewModel(env.Services);
 
         Assert.Equal("Main", main.SidebarServer);
-        Assert.Equal("Не подключено", main.SidebarStatus);
+        Assert.Equal("Not connected", main.SidebarStatus);
         Assert.Equal(5, main.NavItems.Count);
         Assert.Equal("dashboard", main.CurrentNav.Key);
 
         main.Navigate("routing");
         Assert.Same(main.Routing, main.CurrentPage);
-        Assert.Equal("Маршрутизация", main.CurrentTitle);
+        Assert.Equal("Routing", main.CurrentTitle);
         Assert.Contains("VPN", main.CurrentSubtitle);
 
         await main.Dashboard.ConnectProfileAsync(profile);
         Assert.Equal(ConnectionState.Connected, env.Connection.State);
-        Assert.Equal("Proxy подключён", main.SidebarStatus);
+        Assert.Equal("Proxy connected", main.SidebarStatus);
         Assert.True(main.Dashboard.IsConnected);
-        Assert.Equal("Отключить", main.Dashboard.ConnectLabel);
+        Assert.Equal("Disconnect", main.Dashboard.ConnectLabel);
 
         await env.Connection.DisconnectAsync();
         Assert.Equal(ConnectionState.Disconnected, env.Connection.State);
-        Assert.Equal("Не подключено", main.SidebarStatus);
+        Assert.Equal("Not connected", main.SidebarStatus);
         Assert.True(main.Dashboard.IsDisconnected);
     }
 
@@ -92,7 +92,7 @@ public class PresentationTests
         var settings = main.Settings;
 
         Assert.True(settings.EngineFound);
-        Assert.Equal("Встроенный движок готов", settings.EngineStatus);
+        Assert.Equal("Bundled engine is ready", settings.EngineStatus);
         Assert.Equal("1.2.3", settings.EngineVersion);
         Assert.Equal("", env.State.Settings.EnginePath);
         Assert.Equal("1.0.0 · TestOS", settings.Version);
@@ -131,7 +131,7 @@ public class PresentationTests
         main.Routing.ExportRulesCommand.Execute(null);
 
         Assert.True(File.Exists(exportPath));
-        Assert.Contains("Экспортировано", env.Dialogs.Infos);
+        Assert.Contains("Exported", env.Dialogs.Infos);
         var before = main.Routing.Rules.Count;
         env.Dialogs.FileToOpen = exportPath;
         env.Dialogs.ConfirmResult = true;

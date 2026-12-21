@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace TrustTunnel.Core.Models;
 
@@ -41,12 +41,12 @@ public sealed class RoutingRule
     [JsonIgnore]
     public string TargetDisplay => Target switch
     {
-        RuleTargetType.DomainSuffix => "Домен",
-        RuleTargetType.DomainKeyword => "Ключевое слово",
+        RuleTargetType.DomainSuffix => "Domain",
+        RuleTargetType.DomainKeyword => "Keyword",
         RuleTargetType.DomainRegex => "Regex",
         RuleTargetType.IpCidr => "IP / CIDR",
-        RuleTargetType.Port => "Порт",
-        RuleTargetType.ProcessName => "Процесс",
+        RuleTargetType.Port => "Port",
+        RuleTargetType.ProcessName => "Process",
         _ => Target.ToString(),
     };
 
@@ -54,8 +54,8 @@ public sealed class RoutingRule
     public string ActionDisplay => Action switch
     {
         RuleAction.Proxy => "VPN",
-        RuleAction.Direct => "Напрямую",
-        RuleAction.Block => "Блок",
+        RuleAction.Direct => "Direct",
+        RuleAction.Block => "Block",
         _ => Action.ToString(),
     };
 
