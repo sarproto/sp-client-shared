@@ -21,7 +21,7 @@ public enum ConnectionMode
 public sealed class AppSettings
 {
     public AppTheme Theme { get; set; } = AppTheme.Dark;
-    public string Language { get; set; } = "ru";
+    public string Language { get; set; } = "en";
 
     public ConnectionMode Mode { get; set; } = ConnectionMode.Proxy;
     public bool EnableSystemProxy { get; set; } = true;
