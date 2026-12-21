@@ -19,9 +19,11 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  build-test-pack:
-    name: Build, test and pack (net10.0)
+  build-test-pack-release:
+    name: Build, test, pack and release (net10.0)
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -65,3 +67,18 @@ jobs:
           name: shared-test-results
           path: artifacts/test-results
           if-no-files-found: ignore
+
+      - name: Publish build release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: build-${{ github.run_number }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh release create "$TAG" artifacts/packages/*.nupkg \
+            --target "$SHA" \
+            --title "Shared libraries build ${{ github.run_number }}" \
+            --prerelease \
+            --notes "Автоматическая сборка из ветки main. Коммит: $SHA. Запуск: $RUN_URL"
