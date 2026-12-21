@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TrustTunnel.Core/TrustTunnel.Core.csproj" />
+    <Project Path="src/TrustTunnel.Engine/TrustTunnel.Engine.csproj" />
+    <Project Path="src/TrustTunnel.Routing/TrustTunnel.Routing.csproj" />
+    <Project Path="src/TrustTunnel.Desktop/TrustTunnel.Desktop.csproj" />
+    <Project Path="src/TrustTunnel.AppLogic/TrustTunnel.AppLogic.csproj" />
+    <Project Path="src/TrustTunnel.Presentation/TrustTunnel.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TrustTunnel.FakeEngine/TrustTunnel.FakeEngine.csproj" />
+    <Project Path="tests/TrustTunnel.Shared.Tests/TrustTunnel.Shared.Tests.csproj" />
+  </Folder>
+</Solution>

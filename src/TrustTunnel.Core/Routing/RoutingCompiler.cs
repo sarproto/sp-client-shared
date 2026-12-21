@@ -1,0 +1,137 @@
+using System.Net;
+using TrustTunnel.Core.Models;
+using TrustTunnel.Core.Utils;
+
+namespace TrustTunnel.Core.Routing;
+
+public sealed record TunnelRoutingPlan(string VpnMode, List<string> Exclusions, List<string> Warnings);
+
+/// <summary>
+/// Compiles UI routing rules into the official engine's split-tunnelling exclusions.
+/// The engine only understands domain/IP/CIDR/wildcard-port exclusions, so process,
+/// keyword, regex and block rules are reported as warnings.
+/// </summary>
+public static class RoutingCompiler
+{
+    public static TunnelRoutingPlan Compile(IEnumerable<RoutingRule> rules, RoutingSettings settings)
+    {
+        var exclusions = new List<string>();
+        var warnings = new List<string>();
+        var wantProxy = settings.FinalAction == RuleAction.Proxy;
+        var vpnMode = wantProxy ? "general" : "selective";
+        var relevantAction = wantProxy ? RuleAction.Direct : RuleAction.Proxy;
+        var unsupported = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var blockRules = 0;
+        var protocolRestricted = 0;
+
+        foreach (var rule in rules)
+        {
+            if (!rule.Enabled || string.IsNullOrWhiteSpace(rule.Value)) continue;
+            if (rule.Action == RuleAction.Block)
+            {
+                blockRules++;
+                continue;
+            }
+            if (rule.Action != relevantAction) continue;
+            if (rule.Protocol != RuleProtocol.Any) protocolRestricted++;
+
+            switch (rule.Target)
+            {
+                case RuleTargetType.DomainSuffix:
+                    foreach (var entry in RuleMatcher.Entries(rule.Value))
+                    {
+                        var value = entry.Trim();
+                        if (value.StartsWith("full:", StringComparison.OrdinalIgnoreCase))
+                        {
+                            unsupported.Add("точные домены (full:)");
+                            continue;
+                        }
+                        if (value.StartsWith("domain:", StringComparison.OrdinalIgnoreCase)) value = value[7..];
+                        if (value.StartsWith("*.", StringComparison.Ordinal)) value = value[2..];
+                        value = DomainUtil.Normalize(value);
+                        if (value.Length > 0) exclusions.Add(value);
+                    }
+                    break;
+                case RuleTargetType.IpCidr:
+                    foreach (var entry in RuleMatcher.Entries(rule.Value))
+                    {
+                        if (entry.Equals("geoip:private", StringComparison.OrdinalIgnoreCase) ||
+                            entry.Equals("geoip:ru", StringComparison.OrdinalIgnoreCase) ||
+                            entry.Equals("geoip:cn", StringComparison.OrdinalIgnoreCase))
+                        {
+                            unsupported.Add("GeoIP");
+                            continue;
+                        }
+                        var slash = entry.IndexOf('/');
+                        var ipPart = slash >= 0 ? entry[..slash] : entry;
+                        if (IPAddress.TryParse(ipPart, out _)) exclusions.Add(entry);
+                        else if (entry.Contains('-'))
+                        {
+                            var range = ParseIpRange(entry);
+                            if (range == null) unsupported.Add("диапазоны IP");
+                            else exclusions.AddRange(range);
+                        }
+                        else unsupported.Add("некорректные IP");
+                    }
+                    break;
+                case RuleTargetType.Port:
+                    foreach (var entry in RuleMatcher.Entries(rule.Value))
+                    {
+                        var portValue = entry.StartsWith("*:", StringComparison.Ordinal) ? entry[2..] : entry;
+                        if (portValue.Contains('-'))
+                        {
+                            unsupported.Add("диапазоны портов");
+                            continue;
+                        }
+                        if (int.TryParse(portValue, out var port) && port is > 0 and <= 65535)
+                            exclusions.Add("*:" + port);
+                        else unsupported.Add("некорректные порты");
+                    }
+                    break;
+                case RuleTargetType.DomainKeyword:
+                    unsupported.Add("ключевые слова");
+                    break;
+                case RuleTargetType.DomainRegex:
+                    unsupported.Add("Regex");
+                    break;
+                case RuleTargetType.ProcessName:
+                    unsupported.Add("правила процессов");
+                    break;
+            }
+        }
+
+        if (blockRules > 0)
+            warnings.Add($"Правила блокировки ({blockRules}) не поддерживаются движком в режиме TUN — используйте Proxy-режим.");
+        if (protocolRestricted > 0)
+            warnings.Add("Ограничения TCP/UDP в исключениях TUN не поддерживаются и применены к обоим протоколам.");
+        if (unsupported.Count > 0)
+            warnings.Add("В режиме TUN пропущены правила: " + string.Join(", ", unsupported) + ".");
+        if (!wantProxy && exclusions.Count == 0)
+            warnings.Add("Итоговое действие «Напрямую», но правила VPN не заданы — туннель не будет использоваться.");
+
+        return new TunnelRoutingPlan(vpnMode, exclusions.Distinct(StringComparer.OrdinalIgnoreCase).ToList(), warnings);
+    }
+
+    private static IEnumerable<string>? ParseIpRange(string value)
+    {
+        var parts = value.Split('-', 2);
+        if (!IPAddress.TryParse(parts[0].Trim(), out var from) || !IPAddress.TryParse(parts[1].Trim(), out var to))
+            return null;
+        if (from.AddressFamily != to.AddressFamily) return null;
+        // The engine has no IP ranges; expand small ranges (max 256 addresses) to CIDRs.
+        var result = new List<string>();
+        var fromBytes = from.GetAddressBytes();
+        var toBytes = to.GetAddressBytes();
+        if (fromBytes.Length == 4)
+        {
+            var start = (uint)(fromBytes[0] << 24 | fromBytes[1] << 16 | fromBytes[2] << 8 | fromBytes[3]);
+            var end = (uint)(toBytes[0] << 24 | toBytes[1] << 16 | toBytes[2] << 8 | toBytes[3]);
+            if (end < start || end - start > 256) return null;
+            for (var current = start; current <= end; current++)
+                result.Add($"{(current >> 24) & 255}.{(current >> 16) & 255}.{(current >> 8) & 255}.{current & 255}");
+            return result;
+        }
+        // IPv6 ranges are not expanded.
+        return null;
+    }
+}
