@@ -35,14 +35,14 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        run: dotnet restore TrustTunnel.Shared.slnx
+        run: dotnet restore Spui.Shared.slnx
 
       - name: Build
-        run: dotnet build TrustTunnel.Shared.slnx -c Release --no-restore
+        run: dotnet build Spui.Shared.slnx -c Release --no-restore
 
       - name: Test
         run: >-
-          dotnet test TrustTunnel.Shared.slnx -c Release --no-build
+          dotnet test Spui.Shared.slnx -c Release --no-build
           --logger "trx;LogFileName=shared-tests.trx"
           --results-directory artifacts/test-results
 
@@ -58,7 +58,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: ttui-client-shared-packages
+          name: spui-client-shared-packages
           path: |
             artifacts/packages/*.nupkg
             artifacts/packages/SHA256SUMS.txt
@@ -97,5 +97,5 @@ jobs:
         run: |
           gh release create "$TAG" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
             --target "$SHA" \
-            --title "TrustTunnel UI shared libraries $TAG" \
+            --title "Spui UI shared libraries $TAG" \
             --generate-notes

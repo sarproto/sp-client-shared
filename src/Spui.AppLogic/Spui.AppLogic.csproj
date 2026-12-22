@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Spui.AppLogic</RootNamespace>
+    <Description>Portable application layer: connection orchestration, auto-reconnect, subscriptions and runtime state.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Spui.Core\Spui.Core.csproj" />
+  </ItemGroup>
+
+</Project>

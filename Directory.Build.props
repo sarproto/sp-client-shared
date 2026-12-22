@@ -5,8 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <Company>TrustTunnel UI</Company>
-    <Product>TrustTunnel UI</Product>
+    <Company>Spui UI</Company>
+    <Product>Spui UI</Product>
     <Version>1.1.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

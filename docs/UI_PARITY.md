@@ -1,11 +1,11 @@
 # Cross-platform UI contract
 
 All platform heads (Windows WPF, macOS Avalonia, Android, iOS) render the same portable
-`TrustTunnel.Presentation` view models and must stay consistent in navigation, copy and palette.
+`Spui.Presentation` view models and must stay consistent in navigation, copy and palette.
 
 ## Single source of truth
 
-`src/TrustTunnel.Presentation/UiContract.cs` defines:
+`src/Spui.Presentation/UiContract.cs` defines:
 
 - `UiContract.Sections` — canonical navigation keys/titles/icons/groups/subtitles. `MainViewModel`
   builds its `NavItems` only from this list.
@@ -27,7 +27,7 @@ All platform heads (Windows WPF, macOS Avalonia, Android, iOS) render the same p
 
 ## Automated guarantees
 
-- `tests/TrustTunnel.Shared.Tests/UiContractTests.cs` verifies that `MainViewModel` navigation and
+- `tests/Spui.Shared.Tests/UiContractTests.cs` verifies that `MainViewModel` navigation and
   dashboard hero texts are derived from `UiContract`.
 - `scripts/check-ui-contract.py` runs in every client repository CI (after checkout, before build)
   and fails if a platform head hardcodes a shared UI text or stops consuming the contract:

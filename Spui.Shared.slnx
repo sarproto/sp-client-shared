@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Spui.Core/Spui.Core.csproj" />
+    <Project Path="src/Spui.Engine/Spui.Engine.csproj" />
+    <Project Path="src/Spui.Routing/Spui.Routing.csproj" />
+    <Project Path="src/Spui.Desktop/Spui.Desktop.csproj" />
+    <Project Path="src/Spui.AppLogic/Spui.AppLogic.csproj" />
+    <Project Path="src/Spui.Presentation/Spui.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Spui.FakeEngine/Spui.FakeEngine.csproj" />
+    <Project Path="tests/Spui.Shared.Tests/Spui.Shared.Tests.csproj" />
+  </Folder>
+</Solution>

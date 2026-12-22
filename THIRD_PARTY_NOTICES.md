@@ -2,7 +2,7 @@
 
 This repository contains only portable code (`net10.0`) and does not distribute engine binaries.
 Binaries of the official client and Wintun are shipped in the platform repositories
-(for example, `ttui-client-windows`).
+(for example, `spui-client-windows`).
 
 ## Tomlyn
 

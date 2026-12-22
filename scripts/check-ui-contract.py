@@ -13,7 +13,7 @@ import sys
 
 
 def contract_texts(shared_root: pathlib.Path) -> list[str]:
-    source = (shared_root / "src/TrustTunnel.Presentation/UiContract.cs").read_text(encoding="utf-8")
+    source = (shared_root / "src/Spui.Presentation/UiContract.cs").read_text(encoding="utf-8")
     texts_block = source.split("public static class Texts", 1)[1].split("public static class Palette", 1)[0]
     return re.findall(r'public const string \w+ = "([^"]*)";', texts_block)
 
