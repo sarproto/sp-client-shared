@@ -117,6 +117,8 @@ public sealed class ServersViewModel : ObservableObject
     public ObservableCollection<ProfileItem> Items { get; }
     public bool HasItems => _allItems.Count > 0;
     public bool IsEmpty => _allItems.Count == 0;
+    public string EmptyTitle => UiContract.Texts.EmptyServers;
+    public string EmptyHint => UiContract.Texts.EmptyServersHint;
     public int Count => _allItems.Count;
     public string CountText => Count == 1 ? "1 server" : $"{Count} servers";
 

@@ -36,6 +36,9 @@ public static class UiContract
     {
         public const string AddServer = "Add a server";
         public const string AddServerHint = "Paste a tt:// link to get started";
+        public const string PasteLink = "Paste link";
+        public const string EmptyServers = "No servers yet";
+        public const string EmptyServersHint = "Paste a tt:// link to add your first server.";
         public const string TurnOn = "Turn On";
         public const string TurnOff = "Turn Off";
         public const string Protected = "Protected";
