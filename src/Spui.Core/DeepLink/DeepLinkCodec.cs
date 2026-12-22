@@ -18,7 +18,22 @@ public static class DeepLinkCodec
     private static readonly UTF8Encoding Utf8 = new(false);
 
     public static bool LooksLikeDeepLink(string? text) =>
-        text != null && text.TrimStart().StartsWith("sar://", StringComparison.OrdinalIgnoreCase);
+        TryStripScheme(text?.TrimStart(), out _);
+
+    private static bool TryStripScheme(string? text, out string payload)
+    {
+        payload = "";
+        if (text == null) return false;
+        foreach (var prefix in new[] { "sar://", "tt://" })
+        {
+            if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                payload = text[prefix.Length..];
+                return true;
+            }
+        }
+        return false;
+    }
 
     public static EndpointConfig Decode(string uri) => DecodeResult(uri).Endpoint;
 
@@ -26,10 +41,8 @@ public static class DeepLinkCodec
     {
         if (string.IsNullOrWhiteSpace(uri)) throw new DeepLinkException("Empty link");
         uri = uri.Trim();
-        if (!uri.StartsWith("sar://", StringComparison.OrdinalIgnoreCase))
+        if (!TryStripScheme(uri, out var payload))
             throw new DeepLinkException("The link must start with sar://");
-
-        var payload = uri[6..];
         if (payload.StartsWith('?')) payload = payload[1..];
         if (payload.Length == 0) throw new DeepLinkException("The link contains no data");
 
