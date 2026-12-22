@@ -69,6 +69,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public bool HasProfile => CurrentProfile != null;
     public string CurrentName => CurrentProfile?.Name ?? "No server selected";
     public string CurrentHost => CurrentProfile?.Subtitle ?? "Add a server or subscription";
+    public string HeroTitle => HasProfile ? FriendlyStatusTitle : UiContract.Texts.AddServer;
+    public string HeroHint => HasProfile ? FriendlyStatusHint : UiContract.Texts.AddServerHint;
     public string CurrentInitial => CurrentProfile?.Name is { Length: > 0 } name ? name[..1].ToUpperInvariant() : "T";
     public string ProtocolText => CurrentProfile?.ProtocolBadge ?? "—";
     public string ModeText => _state.Settings.Mode == ConnectionMode.Tun ? "TUN · all traffic" : "Proxy · rules";
@@ -257,6 +259,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
                 nameof(ConnectLabel), nameof(FriendlyConnectLabel),
                 nameof(StatusTitle), nameof(FriendlyStatusTitle),
                 nameof(StatusSubtitle), nameof(StatusSubtitleSimple), nameof(FriendlyStatusHint),
+                nameof(HeroTitle), nameof(HeroHint),
                 nameof(SessionTime), nameof(SessionInfo), nameof(LatencyText),
                 nameof(PingMs), nameof(PingQuality), nameof(PingQualityText), nameof(HasSessionMetrics),
                 nameof(ExternalIp), nameof(ActiveConnections),
@@ -320,6 +323,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(StatusSubtitleSimple));
         OnPropertyChanged(nameof(FriendlyStatusTitle));
         OnPropertyChanged(nameof(FriendlyStatusHint));
+        OnPropertyChanged(nameof(HeroTitle));
+        OnPropertyChanged(nameof(HeroHint));
         OnPropertyChanged(nameof(FriendlyConnectLabel));
         OnPropertyChanged(nameof(IsTunMode));
         OnPropertyChanged(nameof(IsProxyMode));

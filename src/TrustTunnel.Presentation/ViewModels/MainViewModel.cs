@@ -45,14 +45,23 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Logs = new LogsViewModel(services);
         Settings = new SettingsViewModel(services, Dashboard);
 
-        NavItems =
-        [
-            new NavItem { Key = "dashboard", Title = "Home", IconKey = "dashboard", Glyph = "\uE80F", Group = "main", Page = Dashboard },
-            new NavItem { Key = "servers", Title = "Servers", IconKey = "servers", Glyph = "\uE968", Group = "main", Page = Servers },
-            new NavItem { Key = "routing", Title = "Routing", IconKey = "routing", Glyph = "\uE9D5", Group = "more", Page = Routing },
-            new NavItem { Key = "logs", Title = "Logs", IconKey = "logs", Glyph = "\uE8A5", Group = "more", Page = Logs },
-            new NavItem { Key = "settings", Title = "Settings", IconKey = "settings", Glyph = "\uE713", Group = "more", Page = Settings },
-        ];
+        NavItems = new ObservableCollection<NavItem>(UiContract.Sections.Select(section => new NavItem
+        {
+            Key = section.Key,
+            Title = section.Title,
+            IconKey = section.IconKey,
+            Glyph = section.Glyph,
+            Group = section.Group,
+            Page = section.Key switch
+            {
+                "dashboard" => Dashboard,
+                "servers" => Servers,
+                "routing" => Routing,
+                "logs" => Logs,
+                "settings" => Settings,
+                _ => (object)Dashboard,
+            },
+        }));
         _currentNav = NavItems[0];
 
         _connection.StatusChanged += _ => _dispatcher.Post(UpdateSidebar);
@@ -90,25 +99,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public object CurrentPage => CurrentNav.Page;
     public string CurrentTitle => CurrentNav.Title;
-    public string CurrentSubtitle => CurrentNav.Key switch
-    {
-        "dashboard" => "Connection and statistics",
-        "servers" => "Your servers and subscriptions",
-        "routing" => "Which sites go through the VPN",
-        "logs" => "Application and engine events",
-        "settings" => "Application, network and engine",
-        _ => "",
-    };
+    public string CurrentSubtitle => UiContract.Sections.FirstOrDefault(section => section.Key == CurrentNav.Key)?.Subtitle ?? "";
 
-    public string CurrentFriendlySubtitle => CurrentNav.Key switch
-    {
-        "dashboard" => "Turn safety on or off with one tap",
-        "servers" => "Pick a location to connect to",
-        "routing" => "Choose which websites go through VPN",
-        "logs" => "Helpful details if something goes wrong",
-        "settings" => "Appearance, startup, and extra tools",
-        _ => "",
-    };
+    public string CurrentFriendlySubtitle => UiContract.Sections.FirstOrDefault(section => section.Key == CurrentNav.Key)?.FriendlySubtitle ?? "";
 
     public string Version => _services.Lifecycle.Version;
     public string SidebarServer => _state.SelectedProfile?.Name ?? "No server selected";
