@@ -55,8 +55,8 @@ public sealed class AppSettings
     public string LogLevel { get; set; } = "info";
     public string EnginePath { get; set; } = "";
 
-    public double WindowWidth { get; set; } = 1160;
-    public double WindowHeight { get; set; } = 740;
+    public double WindowWidth { get; set; } = 430;
+    public double WindowHeight { get; set; } = 780;
 
     public bool AllowLanConnections { get; set; }
     public string RouterUsername { get; set; } = "";
