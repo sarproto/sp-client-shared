@@ -9,7 +9,7 @@ public sealed record DeepLinkResult(EndpointConfig Endpoint, string? Name);
 
 /// <summary>
 /// Implements the Spui <c>sar://?</c> deep-link format, version 2
-/// (https://github.com/Spui/Spui/blob/master/DEEP_LINK.md).
+/// (https://github.com/TrustTunnel/TrustTunnel/blob/master/DEEP_LINK.md).
 /// </summary>
 public static class DeepLinkCodec
 {
