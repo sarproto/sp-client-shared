@@ -25,8 +25,8 @@ public static class UiContract
         new("settings", "Settings", "settings", "\uE713", "more", "Application, network and engine", "Appearance, startup, and extra tools"),
     ];
 
-    /// <summary>Keys shown in the compact mobile tab bar (home / servers / settings).</summary>
-    public static readonly IReadOnlyList<string> MobileTabKeys = ["dashboard", "servers", "settings"];
+    /// <summary>Keys shown in the mobile tab bar; mirrors the desktop navigation.</summary>
+    public static readonly IReadOnlyList<string> MobileTabKeys = Sections.Select(section => section.Key).ToArray();
 
     public static Section GetSection(string key) =>
         Sections.FirstOrDefault(section => string.Equals(section.Key, key, StringComparison.Ordinal))

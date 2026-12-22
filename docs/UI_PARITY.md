@@ -11,7 +11,7 @@ All platform heads (Windows WPF, macOS Avalonia, Android, iOS) render the same p
   builds its `NavItems` only from this list.
 - `UiContract.Texts` — shared user-facing strings (first-run title/hint, statuses, mode labels).
   `DashboardViewModel.HeroTitle` / `HeroHint` expose the first-run and normal states from here.
-- `UiContract.MobileTabKeys` — the compact tab set shown by mobile heads.
+- `UiContract.MobileTabKeys` — tab order shown by mobile heads (mirrors desktop sections).
 - `UiContract.Palette` — dark/light color tokens shared by every head.
 
 ## Rules for platform heads
@@ -20,7 +20,7 @@ All platform heads (Windows WPF, macOS Avalonia, Android, iOS) render the same p
    (`HeroTitle`, `HeroHint`, `FriendlyStatusTitle`, `FriendlyStatusHint`, `FriendlyModeTitle`, etc.)
    or reference `UiContract.Texts`.
 2. Take navigation keys/titles from `MainViewModel.NavItems` / `UiContract.Sections`; mobile heads
-   render the subset in `MobileTabKeys`.
+   render every section in `MobileTabKeys` order.
 3. Use `UiContract.Palette` tokens when adding or changing colors; keep platform theme resources in
    sync with these values.
 4. Add new shared strings/palette entries to `UiContract` first, then update every head.
