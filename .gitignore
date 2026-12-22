@@ -1,9 +1,17 @@
 bin/
 obj/
 .vs/
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
 *.user
 *.suo
 TestResults/
 artifacts/
+publish*/
+*.nupkg
+*.snupkg
+*.trx
 *.tmp
 *.log

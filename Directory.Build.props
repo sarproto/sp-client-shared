@@ -7,7 +7,7 @@
     <InvariantGlobalization>false</InvariantGlobalization>
     <Company>TrustTunnel UI</Company>
     <Product>TrustTunnel UI</Product>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 </Project>

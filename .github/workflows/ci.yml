@@ -52,13 +52,16 @@ jobs:
           for project in src/*/*.csproj; do
             dotnet pack "$project" -c Release --no-build -o artifacts/packages
           done
+          (cd artifacts/packages && sha256sum *.nupkg > SHA256SUMS.txt)
 
       - name: Upload packages
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: ttui-client-shared-packages
-          path: artifacts/packages/*.nupkg
+          path: |
+            artifacts/packages/*.nupkg
+            artifacts/packages/SHA256SUMS.txt
           if-no-files-found: error
 
       - name: Upload test results
@@ -78,7 +81,7 @@ jobs:
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh release create "$TAG" artifacts/packages/*.nupkg \
+          gh release create "$TAG" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
             --target "$SHA" \
             --title "Shared libraries build ${{ github.run_number }}" \
             --prerelease \
@@ -90,7 +93,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
         run: |
-          gh release create "$TAG" artifacts/packages/*.nupkg \
+          gh release create "$TAG" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
+            --target "$SHA" \
             --title "TrustTunnel UI shared libraries $TAG" \
             --generate-notes
