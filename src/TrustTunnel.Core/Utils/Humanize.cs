@@ -51,4 +51,41 @@ public static class Humanize
             _ => many,
         };
     }
+
+    public static string PingQuality(int pingMs) => pingMs switch
+    {
+        <= 0 => "unknown",
+        <= 90 => "good",
+        <= 220 => "ok",
+        _ => "slow",
+    };
+
+    public static string PingLabel(int pingMs) => pingMs switch
+    {
+        <= 0 => "—",
+        <= 90 => "Fast",
+        <= 220 => "OK",
+        _ => "Slow",
+    };
+
+    /// <summary>Turns technical connection errors into calm, easy-to-read guidance.</summary>
+    public static string FriendlyError(string? rawError)
+    {
+        if (string.IsNullOrWhiteSpace(rawError))
+            return "Something went wrong. Tap Try Again or pick another server.";
+        var lower = rawError.ToLowerInvariant();
+        if (lower.Contains("timeout") || lower.Contains("timed out") || lower.Contains("did not confirm"))
+            return "The server didn't answer in time. Check your internet or try another server.";
+        if (lower.Contains("refused") || lower.Contains("unreachable") || lower.Contains("no such host") || lower.Contains("dns"))
+            return "Couldn't reach this server. Check your internet or pick a different location.";
+        if (lower.Contains("auth") || lower.Contains("401") || lower.Contains("403") || lower.Contains("password") || lower.Contains("unauthorized"))
+            return "The server didn't accept the login key. Please check your server link.";
+        if (lower.Contains("cert") || lower.Contains("tls") || lower.Contains("ssl") || lower.Contains("handshake"))
+            return "Couldn't verify the server's safety lock. Ask for a fresh link or try another server.";
+        if (lower.Contains("port") && (lower.Contains("use") || lower.Contains("busy") || lower.Contains("bind")))
+            return "Another app is using the local port. Close it or change the port in Settings.";
+        if (lower.Contains("admin") || lower.Contains("elevat") || lower.Contains("privilege"))
+            return "Whole Device mode needs permission. Try Apps & Web mode instead.";
+        return rawError.Length > 140 ? rawError[..137].TrimEnd() + "…" : rawError;
+    }
 }

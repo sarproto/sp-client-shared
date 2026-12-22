@@ -153,6 +153,59 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         }
     }
 
+    public bool IsProtected => _connection.State == ConnectionState.Connected;
+    public bool IsIdle => _connection.State == ConnectionState.Disconnected;
+    public bool HasError => _connection.State == ConnectionState.Error;
+
+    public string FriendlyConnectLabel => _connection.State switch
+    {
+        ConnectionState.Connected => "Turn Off",
+        ConnectionState.Connecting => "Cancel",
+        ConnectionState.Reconnecting => "Cancel",
+        ConnectionState.Disconnecting => "Turning off…",
+        ConnectionState.Error => "Try Again",
+        _ => "Turn On",
+    };
+
+    public string FriendlyStatusTitle => _connection.State switch
+    {
+        ConnectionState.Connected => "You're protected!",
+        ConnectionState.Connecting => "Turning on safety…",
+        ConnectionState.Reconnecting => "Reconnecting…",
+        ConnectionState.Disconnecting => "Turning off…",
+        ConnectionState.Error => "Couldn't connect",
+        _ => HasProfile ? "Not protected" : "Welcome!",
+    };
+
+    public string FriendlyStatusHint
+    {
+        get
+        {
+            var status = _connection.GetStatus();
+            return _connection.State switch
+            {
+                ConnectionState.Connected => "Your internet is safe and private",
+                ConnectionState.Connecting => "This only takes a few seconds",
+                ConnectionState.Reconnecting => "Bringing your protection back",
+                ConnectionState.Disconnecting => "Wrapping up safely…",
+                ConnectionState.Error => Humanize.FriendlyError(status.Error),
+                _ => HasProfile
+                    ? "Tap the big button to stay safe"
+                    : "Add a server link to get started",
+            };
+        }
+    }
+
+    public string FriendlyModeTitle => _state.Settings.Mode == ConnectionMode.Tun ? "Whole Device" : "Apps & Web";
+    public string FriendlyModeHint => _state.Settings.Mode == ConnectionMode.Tun
+        ? "Protects all apps & games"
+        : "Best for browsers & everyday apps";
+
+    public int PingMs => _latency;
+    public string PingQuality => Humanize.PingQuality(_latency);
+    public string PingQualityText => Humanize.PingLabel(_latency);
+    public bool HasSessionMetrics => IsConnected || _latency > 0 || !string.IsNullOrWhiteSpace(_externalIp);
+
     public string SessionInfo => IsConnected
         ? (LatencyText == "—" ? SessionTime : $"{SessionTime} · {LatencyText}")
         : "";
@@ -199,9 +252,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
                 _latency = status.LatencyMs;
                 _externalIp = status.ExternalIp;
             }
-            Raise(nameof(State), nameof(IsConnected), nameof(IsBusy), nameof(IsDisconnected),
-                nameof(CanToggle), nameof(ConnectLabel), nameof(StatusTitle), nameof(StatusSubtitle),
-                nameof(StatusSubtitleSimple), nameof(SessionTime), nameof(SessionInfo), nameof(LatencyText),
+            Raise(nameof(State), nameof(IsConnected), nameof(IsProtected), nameof(IsIdle), nameof(HasError),
+                nameof(IsBusy), nameof(IsDisconnected), nameof(CanToggle),
+                nameof(ConnectLabel), nameof(FriendlyConnectLabel),
+                nameof(StatusTitle), nameof(FriendlyStatusTitle),
+                nameof(StatusSubtitle), nameof(StatusSubtitleSimple), nameof(FriendlyStatusHint),
+                nameof(SessionTime), nameof(SessionInfo), nameof(LatencyText),
+                nameof(PingMs), nameof(PingQuality), nameof(PingQualityText), nameof(HasSessionMetrics),
                 nameof(ExternalIp), nameof(ActiveConnections),
                 nameof(RuleHitsProxy), nameof(RuleHitsDirect), nameof(RuleHitsBlocked), nameof(SessionMode));
             ToggleConnectionCommand.RaiseCanExecuteChanged();
@@ -257,8 +314,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ProtocolText));
         OnPropertyChanged(nameof(ModeText));
         OnPropertyChanged(nameof(ModeShortText));
+        OnPropertyChanged(nameof(FriendlyModeTitle));
+        OnPropertyChanged(nameof(FriendlyModeHint));
         OnPropertyChanged(nameof(StatusSubtitle));
         OnPropertyChanged(nameof(StatusSubtitleSimple));
+        OnPropertyChanged(nameof(FriendlyStatusTitle));
+        OnPropertyChanged(nameof(FriendlyStatusHint));
+        OnPropertyChanged(nameof(FriendlyConnectLabel));
         OnPropertyChanged(nameof(IsTunMode));
         OnPropertyChanged(nameof(IsProxyMode));
         ToggleConnectionCommand.RaiseCanExecuteChanged();
@@ -341,7 +403,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         var profile = CurrentProfile;
         _state.Settings.Mode = mode;
         _state.SaveSettings();
-        Raise(nameof(IsTunMode), nameof(IsProxyMode), nameof(ModeText), nameof(ModeShortText));
+        Raise(nameof(IsTunMode), nameof(IsProxyMode), nameof(ModeText), nameof(ModeShortText),
+            nameof(FriendlyModeTitle), nameof(FriendlyModeHint));
         if (reconnect && profile != null)
         {
             await _connection.DisconnectAsync();
@@ -356,7 +419,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _latency = 0;
         _externalIp = "";
         Raise(nameof(DownloadPoints), nameof(UploadPoints), nameof(HasTraffic), nameof(SpeedDown),
-            nameof(SpeedUp), nameof(TotalDown), nameof(TotalUp), nameof(LatencyText), nameof(ExternalIp));
+            nameof(SpeedUp), nameof(TotalDown), nameof(TotalUp), nameof(LatencyText),
+            nameof(PingMs), nameof(PingQuality), nameof(PingQualityText), nameof(HasSessionMetrics),
+            nameof(ExternalIp));
     }
 
     private async Task RefreshExternalIpAsync()
@@ -374,7 +439,8 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         if (CurrentProfile == null) return;
         var ping = await _connection.PingProfileAsync(CurrentProfile);
         _latency = ping >= 0 ? ping : 0;
-        Raise(nameof(LatencyText), nameof(SessionInfo));
+        Raise(nameof(LatencyText), nameof(PingMs), nameof(PingQuality), nameof(PingQualityText),
+            nameof(HasSessionMetrics), nameof(SessionInfo));
     }
 
     private void UpdateTime()
@@ -386,6 +452,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         {
             _latency = ping;
             OnPropertyChanged(nameof(LatencyText));
+            OnPropertyChanged(nameof(PingMs));
+            OnPropertyChanged(nameof(PingQuality));
+            OnPropertyChanged(nameof(PingQualityText));
+            OnPropertyChanged(nameof(HasSessionMetrics));
             OnPropertyChanged(nameof(SessionInfo));
         }
     }

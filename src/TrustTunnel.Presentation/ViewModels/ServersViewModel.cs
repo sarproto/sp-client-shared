@@ -34,7 +34,12 @@ public sealed class ProfileItem : ObservableObject
     public string Group => string.IsNullOrWhiteSpace(Profile.Group) ? "Ungrouped" : Profile.Group;
     public string SubscriptionText => Profile.HasSubscription ? "Subscription" : "Static key";
     public string DetailsText => $"{Protocol} · {Tls}" + (HasSubscription ? " · subscription" : "");
+    public int PingMs => _ping;
+    public bool HasPing => _ping > 0;
     public string PingText => _ping > 0 ? $"{_ping} ms" : "—";
+    public string PingQuality => Humanize.PingQuality(_ping);
+    public string PingQualityText => _ping > 0 ? Humanize.PingLabel(_ping) : "";
+    public string FriendlyDetails => HasSubscription ? "Auto-updating location" : "Saved location";
     public bool IsActive { get => _isActive; set => Set(ref _isActive, value); }
     public bool IsConnected { get => _isConnected; set => Set(ref _isConnected, value); }
     public string LastRefreshText { get => _lastRefreshText; private set => Set(ref _lastRefreshText, value); }
@@ -44,7 +49,7 @@ public sealed class ProfileItem : ObservableObject
     public void SetPing(int ping)
     {
         _ping = ping;
-        OnPropertyChanged(nameof(PingText));
+        Raise(nameof(PingMs), nameof(HasPing), nameof(PingText), nameof(PingQuality), nameof(PingQualityText));
     }
 
     public void RefreshTexts()
@@ -62,7 +67,7 @@ public sealed class ProfileItem : ObservableObject
     public void RefreshAll()
     {
         Raise(nameof(Name), nameof(Host), nameof(Initial), nameof(Protocol), nameof(Tls),
-            nameof(HasSubscription), nameof(Group), nameof(SubscriptionText), nameof(StatusText));
+            nameof(HasSubscription), nameof(Group), nameof(SubscriptionText), nameof(FriendlyDetails), nameof(StatusText));
         RefreshTexts();
     }
 }

@@ -17,6 +17,9 @@ public sealed class NavItem
     /// <summary>Segoe MDL2 glyph used by the Windows WPF head. Other heads ignore it and use <see cref="IconKey"/>.</summary>
     public required string Glyph { get; init; }
 
+    /// <summary>Optional navigation group (<c>main</c> or <c>more</c>) so UI heads can separate simple and advanced screens.</summary>
+    public string Group { get; init; } = "main";
+
     public required object Page { get; init; }
 }
 
@@ -44,11 +47,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         NavItems =
         [
-            new NavItem { Key = "dashboard", Title = "Home", IconKey = "dashboard", Glyph = "\uE80F", Page = Dashboard },
-            new NavItem { Key = "servers", Title = "Servers", IconKey = "servers", Glyph = "\uE968", Page = Servers },
-            new NavItem { Key = "routing", Title = "Routing", IconKey = "routing", Glyph = "\uE9D5", Page = Routing },
-            new NavItem { Key = "logs", Title = "Logs", IconKey = "logs", Glyph = "\uE8A5", Page = Logs },
-            new NavItem { Key = "settings", Title = "Settings", IconKey = "settings", Glyph = "\uE713", Page = Settings },
+            new NavItem { Key = "dashboard", Title = "Home", IconKey = "dashboard", Glyph = "\uE80F", Group = "main", Page = Dashboard },
+            new NavItem { Key = "servers", Title = "Servers", IconKey = "servers", Glyph = "\uE968", Group = "main", Page = Servers },
+            new NavItem { Key = "routing", Title = "Routing", IconKey = "routing", Glyph = "\uE9D5", Group = "more", Page = Routing },
+            new NavItem { Key = "logs", Title = "Logs", IconKey = "logs", Glyph = "\uE8A5", Group = "more", Page = Logs },
+            new NavItem { Key = "settings", Title = "Settings", IconKey = "settings", Glyph = "\uE713", Group = "more", Page = Settings },
         ];
         _currentNav = NavItems[0];
 
@@ -80,6 +83,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(CurrentPage));
                 OnPropertyChanged(nameof(CurrentTitle));
                 OnPropertyChanged(nameof(CurrentSubtitle));
+                OnPropertyChanged(nameof(CurrentFriendlySubtitle));
             }
         }
     }
@@ -96,6 +100,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _ => "",
     };
 
+    public string CurrentFriendlySubtitle => CurrentNav.Key switch
+    {
+        "dashboard" => "Turn safety on or off with one tap",
+        "servers" => "Pick a location to connect to",
+        "routing" => "Choose which websites go through VPN",
+        "logs" => "Helpful details if something goes wrong",
+        "settings" => "Appearance, startup, and extra tools",
+        _ => "",
+    };
+
     public string Version => _services.Lifecycle.Version;
     public string SidebarServer => _state.SelectedProfile?.Name ?? "No server selected";
     public string SidebarStatus => _connection.State switch
@@ -106,6 +120,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ConnectionState.Disconnecting => "Disconnecting…",
         ConnectionState.Error => "Error",
         _ => "Not connected",
+    };
+    public string SidebarFriendlyStatus => _connection.State switch
+    {
+        ConnectionState.Connected => "Protected",
+        ConnectionState.Connecting => "Turning on…",
+        ConnectionState.Reconnecting => "Reconnecting…",
+        ConnectionState.Disconnecting => "Turning off…",
+        ConnectionState.Error => "Needs attention",
+        _ => "Off",
     };
     public string SidebarMode => _state.Settings.Mode == ConnectionMode.Tun ? "TUN" : "PROXY";
     public ConnectionState SidebarState => _connection.State;
@@ -121,6 +144,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         OnPropertyChanged(nameof(SidebarServer));
         OnPropertyChanged(nameof(SidebarStatus));
+        OnPropertyChanged(nameof(SidebarFriendlyStatus));
         OnPropertyChanged(nameof(SidebarMode));
         OnPropertyChanged(nameof(SidebarState));
         OnPropertyChanged(nameof(IsElevated));
