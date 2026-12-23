@@ -32,6 +32,8 @@ public class RouterTests
             var buffer = new byte[5];
             await ReadExactAsync(stream, buffer);
             Assert.Equal("hello", Encoding.UTF8.GetString(buffer));
+            await WaitUntilAsync(() => router.Stats.BytesUp >= 5 && router.Stats.BytesDown >= 5);
+            Assert.True(router.Stats.BytesDown >= 5);
         }
 
         Assert.Equal(1, upstream.RequestCount);

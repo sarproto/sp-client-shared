@@ -39,6 +39,7 @@ public static class ClientConfigWriter
         sb.AppendLine("[endpoint]");
         sb.AppendLine($"hostname = {Quote(endpoint.Hostname)}");
         sb.AppendLine($"addresses = {Array(endpoint.Addresses)}");
+        sb.AppendLine($"custom_sni = {Quote(endpoint.CustomSni)}");
         sb.AppendLine($"has_ipv6 = {Bool(endpoint.HasIpv6 && (mode != ConnectionMode.Tun || settings.TunAllowIpv6))}");
         sb.AppendLine($"username = {Quote(endpoint.Username)}");
         sb.AppendLine($"password = {Quote(endpoint.Password)}");

@@ -196,9 +196,8 @@ public sealed partial class SocksRouter
                 Report(target.Authority,
                     route.Decision.Action == RuleAction.Proxy ? "proxy" : "direct", route.RuleName, process,
                     false, 0, 0);
-                var (up, down) = await RelayAsync(client, route.Remote, cancellationToken).ConfigureAwait(false);
-                _stats.AddUp(up);
-                _stats.AddDown(down);
+                var (up, down) = await RelayAsync(client, route.Remote, cancellationToken,
+                    bytes => _stats.AddUp(bytes), bytes => _stats.AddDown(bytes)).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException)
             {

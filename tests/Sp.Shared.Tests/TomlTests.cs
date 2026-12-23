@@ -51,6 +51,7 @@ public class TomlTests
 
         var endpoint = (TomlTable)model["endpoint"];
         Assert.Equal("vpn.example.com", endpoint["hostname"]);
+        Assert.Equal("sni.example.com", endpoint["custom_sni"]);
         Assert.Equal("user\\name", endpoint["username"]);
         Assert.Equal("p@ss\"word\nnext", endpoint["password"]);
         Assert.Equal("chrome_canary", endpoint["tls_profile"]);

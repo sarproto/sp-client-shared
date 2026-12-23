@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Formats.Tar;
 using System.IO.Compression;
 using System.Text.Json;
 using Sp.Core.Platform;
@@ -103,17 +104,22 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
         using var document = JsonDocument.Parse(json);
         var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "latest";
         var asset = document.RootElement.GetProperty("assets").EnumerateArray()
-            .FirstOrDefault(a => (a.GetProperty("name").GetString() ?? "")
-                .Contains(platform.DownloadAssetMarker, StringComparison.OrdinalIgnoreCase)
-                && a.GetProperty("name").GetString()!.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+            .FirstOrDefault(a =>
+            {
+                var name = a.GetProperty("name").GetString() ?? "";
+                return name.Contains(platform.DownloadAssetMarker, StringComparison.OrdinalIgnoreCase)
+                       && (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                           || name.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase));
+            });
         if (asset.ValueKind == JsonValueKind.Undefined)
             throw new InvalidOperationException(
                 $"The latest release has no build for {platform.DownloadAssetMarker}");
         var assetName = asset.GetProperty("name").GetString()!;
         var url = asset.GetProperty("browser_download_url").GetString()!;
         var size = asset.GetProperty("size").GetInt64();
+        var archiveSuffix = assetName.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ? ".tar.gz" : ".zip";
 
-        var tempZip = Path.Combine(Path.GetTempPath(), "sp-engine-" + Guid.NewGuid().ToString("N") + ".zip");
+        var tempZip = Path.Combine(Path.GetTempPath(), "sp-engine-" + Guid.NewGuid().ToString("N") + archiveSuffix);
         progress?.Report((5, "Downloading the engine…"));
         try
         {
@@ -140,10 +146,20 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
             Directory.CreateDirectory(extractDir);
             try
             {
-                ZipFile.ExtractToDirectory(tempZip, extractDir);
+                if (archiveSuffix == ".zip")
+                {
+                    ZipFile.ExtractToDirectory(tempZip, extractDir);
+                }
+                else
+                {
+                    using var archive = File.OpenRead(tempZip);
+                    using var gzip = new GZipStream(archive, CompressionMode.Decompress);
+                    TarFile.ExtractToDirectory(gzip, extractDir, overwriteFiles: true);
+                }
                 var exe = Directory.EnumerateFiles(extractDir, ExecutableName, SearchOption.AllDirectories).FirstOrDefault()
                           ?? throw new InvalidOperationException($"The archive does not contain {ExecutableName}");
                 var sourceDir = Path.GetDirectoryName(exe)!;
+                Directory.CreateDirectory(paths.Engine);
                 foreach (var file in new[] { ExecutableName, "LICENSE.txt", "WINTUN_LICENSE.txt" }
                              .Concat(platform.RuntimeFiles).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
@@ -153,6 +169,17 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
                 }
                 if (!File.Exists(Path.Combine(paths.Engine, ExecutableName)))
                     throw new InvalidOperationException("Failed to install the engine");
+                if (!OperatingSystem.IsWindows())
+                {
+                    try
+                    {
+                        File.SetUnixFileMode(Path.Combine(paths.Engine, ExecutableName),
+                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                    }
+                    catch { /* best effort */ }
+                }
             }
             finally
             {

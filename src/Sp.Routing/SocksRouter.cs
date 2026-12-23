@@ -230,9 +230,8 @@ public sealed partial class SocksRouter : IAsyncDisposable
             Report(target.Authority, decision.Action == RuleAction.Proxy ? "proxy" : "direct", ruleName, process,
                 false, 0, 0);
 
-            (up, down) = await RelayAsync(client, remote, cancellationToken).ConfigureAwait(false);
-            _stats.AddUp(up);
-            _stats.AddDown(down);
+            (up, down) = await RelayAsync(client, remote, cancellationToken,
+                bytes => _stats.AddUp(bytes), bytes => _stats.AddDown(bytes)).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is SocketException or IOException or Socks5Exception or OperationCanceledException)
         {
@@ -271,14 +270,22 @@ public sealed partial class SocksRouter : IAsyncDisposable
     }
 
     private static async Task<(long Up, long Down)> RelayAsync(TcpClient client, TcpClient remote,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<long>? onUp = null, Action<long>? onDown = null)
     {
         var clientStream = client.GetStream();
         var remoteStream = remote.GetStream();
         long up = 0, down = 0;
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var upTask = CopyAsync(clientStream, remoteStream, remote, bytes => Interlocked.Add(ref up, bytes), linked.Token);
-        var downTask = CopyAsync(remoteStream, clientStream, client, bytes => Interlocked.Add(ref down, bytes), linked.Token);
+        var upTask = CopyAsync(clientStream, remoteStream, remote, bytes =>
+        {
+            Interlocked.Add(ref up, bytes);
+            onUp?.Invoke(bytes);
+        }, linked.Token);
+        var downTask = CopyAsync(remoteStream, clientStream, client, bytes =>
+        {
+            Interlocked.Add(ref down, bytes);
+            onDown?.Invoke(bytes);
+        }, linked.Token);
         try
         {
             await Task.WhenAll(upTask, downTask).ConfigureAwait(false);
@@ -295,7 +302,7 @@ public sealed partial class SocksRouter : IAsyncDisposable
     }
 
     private static async Task CopyAsync(NetworkStream from, NetworkStream to, TcpClient toClient,
-        Action<int> count, CancellationToken cancellationToken)
+        Action<long> count, CancellationToken cancellationToken)
     {
         var buffer = new byte[32768];
         try
