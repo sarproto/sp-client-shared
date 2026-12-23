@@ -169,6 +169,19 @@ public class RuleMatcherTests
         Assert.DoesNotContain("example.com", selective.Exclusions);
     }
 
+    [Fact]
+    public void Compiler_Expands_Ip_Range_Ending_At_Broadcast_Address()
+    {
+        var rules = new[]
+        {
+            new RoutingRule { Target = RuleTargetType.IpCidr, Value = "255.255.255.0-255.255.255.255", Action = RuleAction.Direct },
+        };
+        var plan = RoutingCompiler.Compile(rules, new RoutingSettings { FinalAction = RuleAction.Proxy });
+        Assert.Equal(256, plan.Exclusions.Count);
+        Assert.Contains("255.255.255.0", plan.Exclusions);
+        Assert.Contains("255.255.255.255", plan.Exclusions);
+    }
+
     private static RoutingRule Rule(RuleTargetType target, string value, RuleAction action) =>
         new() { Target = target, Value = value, Action = action, Name = value };
 }

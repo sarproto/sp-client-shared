@@ -127,8 +127,11 @@ public static class RoutingCompiler
             var start = (uint)(fromBytes[0] << 24 | fromBytes[1] << 16 | fromBytes[2] << 8 | fromBytes[3]);
             var end = (uint)(toBytes[0] << 24 | toBytes[1] << 16 | toBytes[2] << 8 | toBytes[3]);
             if (end < start || end - start > 256) return null;
-            for (var current = start; current <= end; current++)
-                result.Add($"{(current >> 24) & 255}.{(current >> 16) & 255}.{(current >> 8) & 255}.{current & 255}");
+            for (var current = (long)start; current <= end; current++)
+            {
+                var address = (uint)current;
+                result.Add($"{(address >> 24) & 255}.{(address >> 16) & 255}.{(address >> 8) & 255}.{address & 255}");
+            }
             return result;
         }
         // IPv6 ranges are not expanded.
