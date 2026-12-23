@@ -1,0 +1,13 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Sp.Routing</RootNamespace>
+    <Description>Portable mixed HTTP/SOCKS5 router with V2RayN-style routing rules and UDP relay.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Sp.Core\Sp.Core.csproj" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Sp.Core/Sp.Core.csproj" />
+    <Project Path="src/Sp.Engine/Sp.Engine.csproj" />
+    <Project Path="src/Sp.Routing/Sp.Routing.csproj" />
+    <Project Path="src/Sp.Desktop/Sp.Desktop.csproj" />
+    <Project Path="src/Sp.AppLogic/Sp.AppLogic.csproj" />
+    <Project Path="src/Sp.Presentation/Sp.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Sp.FakeEngine/Sp.FakeEngine.csproj" />
+    <Project Path="tests/Sp.Shared.Tests/Sp.Shared.Tests.csproj" />
+  </Folder>
+</Solution>
