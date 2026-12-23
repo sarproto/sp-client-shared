@@ -491,7 +491,7 @@ public sealed class SettingsViewModel : ObservableObject
             DownloadStatus = "Download error";
             AppLog.Error("engine", "Failed to download the engine", ex);
             _dialogs.Info("Failed to download the engine", ex.Message +
-                "\n\nYou can download the archive manually from github.com/Spui/SpuiClient/releases " +
+                "\n\nYou can download the archive manually from github.com/TrustTunnel/TrustTunnelClient/releases " +
                 $"and specify the path to {_engineManager.ExecutableFileName}.");
         }
         finally

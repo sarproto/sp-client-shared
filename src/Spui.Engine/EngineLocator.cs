@@ -98,7 +98,7 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
         http.DefaultRequestHeaders.UserAgent.ParseAdd("SpuiUI/1.0");
 
         var json = await http.GetStringAsync(
-            "https://api.github.com/repos/Spui/SpuiClient/releases/latest", cancellationToken)
+            "https://api.github.com/repos/TrustTunnel/TrustTunnelClient/releases/latest", cancellationToken)
             .ConfigureAwait(false);
         using var document = JsonDocument.Parse(json);
         var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "latest";
