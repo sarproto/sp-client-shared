@@ -90,6 +90,7 @@ public class PresentationTests
         await using var env = new TestHarness();
         using var main = new MainViewModel(env.Services);
         var settings = main.Settings;
+        settings.CheckEngineCommand.Execute(null);
 
         Assert.True(settings.EngineFound);
         Assert.Equal("Bundled engine is ready", settings.EngineStatus);
