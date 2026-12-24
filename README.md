@@ -1,67 +1,54 @@
-# Sp UI — shared portable layer (`sp-client-shared`)
+<p align="center">
+  <img src="https://raw.githubusercontent.com/sarproto/.github/main/assets/banners/sp-client-shared.svg" alt="sp-client-shared Banner" width="100%" />
+</p>
 
-Platform-independent libraries of the **Sp UI** client, reused by every platform head of the
-application. The projects are plain `net10.0` libraries without WPF, WinForms or Windows-specific APIs;
-this is enforced by the architecture tests.
+<p align="center">
+  <a href="https://github.com/sarproto/sp-client-shared/actions/workflows/ci.yml"><img src="https://github.com/sarproto/sp-client-shared/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/sarproto/sp-client-shared/releases/latest"><img src="https://img.shields.io/github/v/release/sarproto/sp-client-shared?color=6C9CFF&label=release" alt="Latest Release" /></a>
+  <a href="https://sarproto.github.io/clients/shared-core"><img src="https://img.shields.io/badge/docs-sarproto.github.io-8B5CF6" alt="Documentation" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT License" /></a>
+  <img src="https://img.shields.io/badge/.NET-10.0-512BD4" alt=".NET 10" />
+</p>
 
-Clients:
+<p align="center">
+  <a href="https://sarproto.github.io/">Home</a> ·
+  <a href="https://sarproto.github.io/clients/shared-core">Shared Core Docs</a> ·
+  <a href="https://github.com/sarproto/sp-client-windows">Windows</a> ·
+  <a href="https://github.com/sarproto/sp-client-macos">macOS</a> ·
+  <a href="https://github.com/sarproto/sp-client-android">Android</a> ·
+  <a href="https://github.com/sarproto/sp-client-ios">iOS</a> ·
+  <a href="https://github.com/sarproto/sp-panel">Panel</a> ·
+  <a href="https://github.com/sarproto/sarproto">SARPROTO</a>
+</p>
 
-- [sp-client-windows](https://github.com/sarproto/sp-client-windows) — Windows (WPF) client with TUN/Proxy modes and routing rules;
-- [sp-client-macos](https://github.com/sarproto/sp-client-macos) — native client built on this shared layer;
-- [sp-client-android](https://github.com/sarproto/sp-client-android) — native client built on this shared layer;
-- [sp-client-ios](https://github.com/sarproto/sp-client-ios) — native client built on this shared layer.
+# sp-client-shared
 
-## Projects
+Platform-independent **.NET 10** core libraries shared by every SarProto desktop and mobile client. All projects are plain `net10.0` assemblies without WPF, WinForms, or OS-specific dependencies (enforced by `ArchitectureTests.cs`).
+
+## Libraries
 
 | Project | Purpose |
 | --- | --- |
-| `src/Sp.Core` | Domain models, `sar://`/TOML/JSON codecs, routing rules and matcher, subscriptions, `AppState`, stores and all port interfaces in `Sp.Core.Platform` |
-| `src/Sp.Engine` | Start/stop of the official engine process, release download, log parsing. OS specifics live in `IEnginePlatform` |
-| `src/Sp.Routing` | Local mixed HTTP/SOCKS5 router, UDP relay, statistics |
-| `src/Sp.Desktop` | `DesktopVpnBackend`/`DesktopVpnSession` and `ProcessEngineManager`: the "engine + router" bundle for desktop |
-| `src/Sp.AppLogic` | `ConnectionController` — session orchestration, system proxy, auto-reconnect, ping, external IP |
-| `src/Sp.Presentation` | ViewModels, commands and UI service contracts (`PresentationServices`) shared by WPF, macOS, iOS and Android |
+| `src/Sp.Core` | Domain models, `sar://` & `tt://` deep-link v1/v2 codec, TOML/JSON importers, routing rules & accurate CIDR/GeoIP matcher, subscriptions, `AppState`, stores & platform port interfaces |
+| `src/Sp.Engine` | Official TrustTunnel client process supervision, archive download (supporting both `sp_client` and `trusttunnel_client` names), log parsing |
+| `src/Sp.Routing` | Local mixed HTTP/SOCKS5 router with live rule evaluation, lazy process lookup, UDP relay, and live statistics |
+| `src/Sp.Desktop` | `DesktopVpnBackend` / `DesktopVpnSession` combining engine + local router for Windows and macOS |
+| `src/Sp.AppLogic` | `ConnectionController` — session lifecycle, Kill Switch preservation on reconnect, generation-guarded retries, ping & external IP |
+| `src/Sp.Presentation` | Shared ViewModels, commands (cancellable connecting state), `UiContract`, and service interfaces |
 
-The detailed layer map, platform contracts and porting checklist are in [docs/PORTING.md](docs/PORTING.md).
+See [docs/PORTING.md](docs/PORTING.md) and [docs/UI_PARITY.md](docs/UI_PARITY.md) for architecture and porting details.
 
-## Build and tests
+## Build & Test
 
-Requirements: .NET SDK 10 or newer.
-
-```powershell
+```bash
 dotnet build Sp.Shared.slnx -c Release
 dotnet test Sp.Shared.slnx -c Release
 ```
 
-The tests (`tests/Sp.Shared.Tests`) cover deep links, TOML import, subscriptions, routing rules,
-TUN exclusion compilation, the mixed HTTP/SOCKS5 router, `ConnectionController` and ViewModels on fully
-in-memory platforms (`TestDoubles.cs` / `TestHarness`), as well as the absence of
-WPF/WinForms/Windows adapters in the portable assemblies (`ArchitectureTests.cs`).
-`tests/Sp.FakeEngine` is a small fake engine used by the tests; it is not shipped.
-
-## Using from platform clients
-
-The shared code is consumed as a git submodule `shared/` (or a copy of this repository) with project
-references:
-
-```powershell
-git submodule add https://github.com/sarproto/sp-client-shared.git shared
-```
-
-```xml
-<ProjectReference Include="..\..\shared\src\Sp.Core\Sp.Core.csproj" />
-```
-
-Platform heads implement the contracts from `Sp.Core.Platform` and
-`Sp.Presentation.Services` in their own `Sp.Platform.<OS>` project; business logic,
-routing, subscriptions and ViewModels are not duplicated.
-
 ## Releases
 
-Every push to `main` publishes a pre-release `build-<run_number>`. Version tags `v*` produce stable
-GitHub Releases with the NuGet packages attached (for example `v1.0.0`).
+Version tags (`v*`) publish stable GitHub Releases with versioned `.nupkg` packages and `SHA256SUMS.txt`. Pushes to `main` publish `build-<run_number>` pre-releases.
 
 ## License
 
-Code — MIT, see [LICENSE](LICENSE). Third-party components — [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-The official Sp Client engine (Apache-2.0) is distributed in the platform repositories.
+MIT — see [LICENSE](LICENSE). Third-party notices: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The upstream [TrustTunnel Client](https://github.com/TrustTunnel/TrustTunnelClient) engine (Apache-2.0) is distributed separately in the platform client repositories.

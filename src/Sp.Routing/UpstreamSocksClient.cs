@@ -37,8 +37,8 @@ public static class UpstreamSocksClient
         }
     }
 
-    public static async Task<IPEndPoint> AssociateUdpAsync(string proxyHost, int proxyPort,
-        CancellationToken cancellationToken)
+    public static async Task<(IPEndPoint Relay, TcpClient Control)> AssociateUdpWithControlAsync(
+        string proxyHost, int proxyPort, CancellationToken cancellationToken)
     {
         var client = new TcpClient { NoDelay = true };
         try
@@ -56,26 +56,35 @@ public static class UpstreamSocksClient
             if (reply[1] != Socks5.ReplySucceeded)
                 throw new Socks5Exception($"The engine did not open the UDP association (code {reply[1]})");
             var bound = await Socks5Address.ReadAsync(stream, timeout.Token).ConfigureAwait(false);
-            _ = Task.Run(async () =>
-            {
-                try
-                {
-                    var buffer = new byte[1];
-                    while (await stream.ReadAsync(buffer).ConfigureAwait(false) > 0) { }
-                }
-                catch { /* ignore */ }
-                finally { client.Dispose(); }
-            }, CancellationToken.None);
 
             var address = bound.Address ?? IPAddress.Loopback;
             if (address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any)) address = IPAddress.Loopback;
-            return new IPEndPoint(address, bound.Port);
+            return (new IPEndPoint(address, bound.Port), client);
         }
         catch
         {
             client.Dispose();
             throw;
         }
+    }
+
+    public static async Task<IPEndPoint> AssociateUdpAsync(string proxyHost, int proxyPort,
+        CancellationToken cancellationToken)
+    {
+        var (relay, client) = await AssociateUdpWithControlAsync(proxyHost, proxyPort, cancellationToken)
+            .ConfigureAwait(false);
+        var stream = client.GetStream();
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var buffer = new byte[1];
+                while (await stream.ReadAsync(buffer, cancellationToken).ConfigureAwait(false) > 0) { }
+            }
+            catch { /* ignore */ }
+            finally { client.Dispose(); }
+        }, CancellationToken.None);
+        return relay;
     }
 
     private static byte[] BuildConnectRequest(Socks5Address target)

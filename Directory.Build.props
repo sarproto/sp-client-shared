@@ -5,9 +5,9 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <InvariantGlobalization>false</InvariantGlobalization>
-    <Company>Sp UI</Company>
-    <Product>Sp UI</Product>
-    <Version>1.1.0</Version>
+    <Company>SarProto</Company>
+    <Product>Sp</Product>
+    <Version>1.2.0</Version>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
 </Project>

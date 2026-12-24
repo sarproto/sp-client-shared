@@ -2,6 +2,7 @@ using Sp.AppLogic;
 using Sp.Core.Models;
 using Sp.Core.Platform;
 using Sp.Core.State;
+using Sp.Core.Utils;
 using Sp.Presentation.Services;
 
 namespace Sp.Presentation.ViewModels;
@@ -42,6 +43,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Dashboard = new DashboardViewModel(services, Navigate);
         Servers = new ServersViewModel(services, Navigate, Dashboard);
         Routing = new RoutingViewModel(services, Navigate);
+        Servers.RulesImported += () => _dispatcher.Post(Routing.Reload);
         Logs = new LogsViewModel(services);
         Settings = new SettingsViewModel(services, Dashboard);
 
@@ -67,8 +69,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _connection.StatusChanged += _ => _dispatcher.Post(UpdateSidebar);
         _state.Profiles.CollectionChanged += (_, _) => _dispatcher.Post(UpdateSidebar);
 
-        _subscriptionTimer = new Timer(async _ => await AutoRefreshSubscriptionsAsync(), null,
-            TimeSpan.FromHours(1), TimeSpan.FromHours(1));
+        _subscriptionTimer = new Timer(_ =>
+        {
+            _ = AutoRefreshSubscriptionsAsync().ContinueWith(t =>
+                AppLog.Debug("subscription", "Auto-refresh error: " + t.Exception?.GetBaseException().Message),
+                TaskContinuationOptions.OnlyOnFaulted);
+        }, null, TimeSpan.FromHours(1), TimeSpan.FromHours(1));
         UpdateSidebar();
     }
 
@@ -157,7 +163,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             var threshold = TimeSpan.FromHours(Math.Clamp(_state.Settings.SubscriptionRefreshHours, 1, 720));
             var changed = false;
-            foreach (var profile in _state.Profiles.ToList())
+            var snapshot = Array.Empty<Profile>();
+            await _dispatcher.InvokeAsync(() => snapshot = _state.Profiles.ToArray());
+            foreach (var profile in snapshot)
             {
                 if (string.IsNullOrWhiteSpace(profile.SubscriptionUrl)) continue;
                 var last = DateTimeOffset.TryParse(profile.Endpoint.SubscriptionLastFetchedAt, out var parsed)
@@ -185,6 +193,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _subscriptionTimer.Dispose();
+        Logs.Dispose();
         Dashboard.Dispose();
     }
 }

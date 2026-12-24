@@ -23,6 +23,8 @@ public sealed class VpnSessionRequest
     public required ConnectionMode Mode { get; init; }
     public required IReadOnlyList<RoutingRule> Rules { get; init; }
     public required RoutingSettings Routing { get; init; }
+    public Func<Sp.Core.Routing.RuleMatcher>? MatcherFactory { get; init; }
+    public Func<IReadOnlyList<RoutingRule>>? RulesProvider { get; init; }
 }
 
 public sealed class VpnTrafficCounters
@@ -64,6 +66,9 @@ public interface IVpnSession : IAsyncDisposable
 /// </summary>
 public interface IVpnBackend
 {
+    /// <summary>False on mobile backends (Android/iOS) that only support OS-level TUN mode.</summary>
+    bool SupportsProxyMode => true;
+
     IVpnSession CreateSession(VpnSessionRequest request);
 
     /// <summary>Cleans up processes left behind by a previous crashed run. No-op on platforms without child processes.</summary>

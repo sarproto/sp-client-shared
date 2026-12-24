@@ -57,6 +57,7 @@ public sealed class SocksRouterOptions
     public bool EnableUdp { get; init; } = true;
     public Func<Core.Routing.RuleMatcher>? MatcherFactory { get; init; }
     public Func<Core.Models.RoutingSettings>? SettingsFactory { get; init; }
+    public Func<bool>? NeedsProcessLookup { get; init; }
 
     /// <summary>Resolves the owner of accepted loopback connections for process-name rules. Null disables process lookup.</summary>
     public Core.Platform.IProcessResolver? ProcessResolver { get; init; }

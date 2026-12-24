@@ -63,7 +63,8 @@ public sealed class SubscriptionDocument
             if (string.IsNullOrWhiteSpace(value))
                 throw new SubscriptionException($"The subscription is missing the required field \"{field}\"");
         }
-        if (UpstreamProtocol is not ("http2" or "http3"))
+        var proto = UpstreamProtocol?.Trim().ToLowerInvariant();
+        if (proto is not ("http2" or "http3" or "auto"))
             throw new SubscriptionException($"Unknown protocol \"{UpstreamProtocol}\"");
         if (!string.IsNullOrWhiteSpace(TlsProfile) && !TlsProfiles.TryParseConfig(TlsProfile, out _))
             throw new SubscriptionException($"Unknown TLS profile \"{TlsProfile}\"");
@@ -85,6 +86,8 @@ public sealed class SubscriptionDocument
         endpoint.ClientRandom = ClientRandomPrefix ?? "";
         endpoint.ClientRandomAuthKey = ClientRandomAuthKey ?? "";
         endpoint.TlsProfile = TlsProfiles.ParseConfig(TlsProfile);
+        if (endpoint.DnsUpstreams.Count == 0 && DnsUpstreams is { Count: > 0 })
+            endpoint.DnsUpstreams = [.. DnsUpstreams];
         endpoint.NormalizeAddresses();
         endpoint.SubscriptionLastFetchedAt = DateTimeOffset.UtcNow.ToString("O");
         return endpoint;
@@ -126,12 +129,13 @@ public sealed class SubscriptionClient
         var handler = new HttpClientHandler
         {
             AutomaticDecompression = DecompressionMethods.All,
-            AllowAutoRedirect = true,
+            AllowAutoRedirect = false,
         };
         var sameHost = string.Equals(uri.Host, current.Hostname, StringComparison.OrdinalIgnoreCase);
+        List<X509Certificate2>? pinned = null;
         if (sameHost && (current.SkipVerification || !string.IsNullOrWhiteSpace(current.Certificate)))
         {
-            var pinned = ParsePinnedCertificates(current.Certificate);
+            pinned = ParsePinnedCertificates(current.Certificate).ToList();
             handler.ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
             {
                 if (current.SkipVerification) return true;
@@ -150,11 +154,13 @@ public sealed class SubscriptionClient
             Timeout = TimeSpan.FromSeconds(30),
             DefaultRequestHeaders =
             {
-                UserAgent = { new ProductInfoHeaderValue("SpUI", "1.0") },
+                UserAgent = { new ProductInfoHeaderValue("Sp", "1.2") },
                 Accept = { new MediaTypeWithQualityHeaderValue("application/json") },
             },
         };
 
+        try
+        {
         HttpResponseMessage response;
         try
         {
@@ -178,6 +184,14 @@ public sealed class SubscriptionClient
             var document = SubscriptionDocument.Parse(body);
             var endpoint = document.ApplyTo(current);
             return new SubscriptionFetchResult(endpoint, document.Name);
+        }
+        }
+        finally
+        {
+            if (pinned != null)
+            {
+                foreach (var cert in pinned) cert.Dispose();
+            }
         }
     }
 

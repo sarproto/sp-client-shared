@@ -30,7 +30,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
         _dialogs = services.Dialogs;
         _dispatcher = services.Dispatcher;
         _navigate = navigate;
-        ToggleConnectionCommand = new AsyncRelayCommand(ToggleConnectionAsync, () => HasProfile);
+        ToggleConnectionCommand = new AsyncRelayCommand(ToggleConnectionAsync, () => CanToggle, allowConcurrent: true);
         ConnectSelectedCommand = new AsyncRelayCommand(() => ConnectProfileAsync(CurrentProfile!), () => HasProfile);
         RefreshIpCommand = new AsyncRelayCommand(RefreshExternalIpAsync);
         PingCommand = new AsyncRelayCommand(PingAsync);
@@ -71,7 +71,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public string CurrentHost => CurrentProfile?.Subtitle ?? "Add a server or subscription";
     public string HeroTitle => HasProfile ? FriendlyStatusTitle : UiContract.Texts.AddServer;
     public string HeroHint => HasProfile ? FriendlyStatusHint : UiContract.Texts.AddServerHint;
-    public string CurrentInitial => CurrentProfile?.Name is { Length: > 0 } name ? name[..1].ToUpperInvariant() : "T";
+    public string CurrentInitial => CurrentProfile?.Name is { Length: > 0 } name ? name[..1].ToUpperInvariant() : "S";
     public string ProtocolText => CurrentProfile?.ProtocolBadge ?? "—";
     public string ModeText => _state.Settings.Mode == ConnectionMode.Tun ? "TUN · all traffic" : "Proxy · rules";
     public string ModeShortText => _state.Settings.Mode == ConnectionMode.Tun ? "TUN" : "PROXY";
@@ -101,7 +101,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable
     public bool IsBusy => _connection.State is ConnectionState.Connecting or ConnectionState.Reconnecting
         or ConnectionState.Disconnecting;
     public bool IsDisconnected => _connection.State is ConnectionState.Disconnected or ConnectionState.Error;
-    public bool CanToggle => HasProfile && !(IsBusy && _connection.State != ConnectionState.Reconnecting);
+    public bool CanToggle => HasProfile && _connection.State != ConnectionState.Disconnecting;
 
     public string ConnectLabel => _connection.State switch
     {

@@ -128,7 +128,9 @@ public sealed class DesktopVpnSession(
                     UpstreamHost = "127.0.0.1",
                     UpstreamPort = settings.EngineSocksPort,
                     EnableUdp = request.Routing.EnableUdp,
-                    MatcherFactory = () => new RuleMatcher(request.Rules, request.Routing),
+                    MatcherFactory = () => request.MatcherFactory?.Invoke() ?? new RuleMatcher(request.Rules, request.Routing),
+                    NeedsProcessLookup = () => (request.RulesProvider?.Invoke() ?? request.Rules)
+                        .Any(r => r.Enabled && r.Target == RuleTargetType.ProcessName),
                     ProcessResolver = processResolver,
                 });
                 _router.ConnectionRouted += OnConnectionRouted;

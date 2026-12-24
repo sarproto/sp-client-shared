@@ -49,7 +49,7 @@ public static class UiContract
         public const string WholeDevice = "Whole Device";
     }
 
-    /// <summary>Dark/light palette shared by all heads (hex without '#').</summary>
+    /// <summary>Dark/light palette shared by all heads (hex with leading '#').</summary>
     public static class Palette
     {
         public const string Background = "#080C15";

@@ -1,4 +1,5 @@
-﻿using System.Text;
+﻿using System.Numerics;
+using System.Text;
 using Sp.Core.Models;
 
 namespace Sp.Core.DeepLink;
@@ -42,7 +43,7 @@ public static class DeepLinkCodec
         if (string.IsNullOrWhiteSpace(uri)) throw new DeepLinkException("Empty link");
         uri = uri.Trim();
         if (!TryStripScheme(uri, out var payload))
-            throw new DeepLinkException("The link must start with sar://");
+            throw new DeepLinkException("The link must start with sar:// or tt://");
         if (payload.StartsWith('?')) payload = payload[1..];
         if (payload.Length == 0) throw new DeepLinkException("The link contains no data");
 
@@ -83,7 +84,10 @@ public static class DeepLinkCodec
             switch (tag)
             {
                 case 0x00:
-                    version = (int)ReadVarInt(value);
+                    var ver = ReadVarInt(value);
+                    if (ver > int.MaxValue)
+                        throw new DeepLinkException($"Link version {ver} is not supported. Please update the application.");
+                    version = (int)ver;
                     break;
                 case 0x01:
                     hostname = Utf8.GetString(value);
@@ -133,7 +137,14 @@ public static class DeepLinkCodec
                     result.ClientRandomAuthKey = Utf8.GetString(value);
                     break;
                 case 0x10:
-                    result.TlsProfile = TlsProfiles.FromDeepLinkNumber(value.Length > 0 ? value[0] : 0);
+                    try
+                    {
+                        result.TlsProfile = TlsProfiles.FromDeepLinkNumber(value.Length > 0 ? value[0] : 0);
+                    }
+                    catch (ArgumentOutOfRangeException ex)
+                    {
+                        throw new DeepLinkException("Unsupported TLS profile id: " + ex.Message);
+                    }
                     break;
                 default:
                     // Unknown tags are ignored for forward compatibility.
@@ -169,7 +180,10 @@ public static class DeepLinkCodec
         using var payload = new MemoryStream();
 
         var hasStatic = endpoint.HasStaticConnectionParameters;
-        var version = hasStatic ? 1 : 2;
+        var hasV2Fields = !string.IsNullOrWhiteSpace(endpoint.SubscriptionUrl) ||
+                          !string.IsNullOrWhiteSpace(endpoint.ClientRandomAuthKey) ||
+                          endpoint.TlsProfile != TlsProfile.Chrome;
+        var version = (!hasStatic || hasV2Fields) ? 2 : 1;
         WriteField(payload, 0x00, WriteVarInt((ulong)version));
 
         if (!string.IsNullOrWhiteSpace(endpoint.Hostname))
@@ -228,7 +242,8 @@ public static class DeepLinkCodec
         var length = VarIntLength(value);
         for (var i = 0; i < length; i++)
             buffer[i] = (byte)(value >> (8 * (length - 1 - i)));
-        buffer[0] |= (byte)((length - 1) << 6);
+        var prefix = BitOperations.Log2((uint)length);
+        buffer[0] |= (byte)(prefix << 6);
         stream.Write(buffer[..length]);
     }
 
@@ -272,8 +287,10 @@ public static class DeepLinkCodec
         var position = 0;
         while (position < value.Length)
         {
-            var length = (int)ReadVarInt(value, ref position);
-            if (length < 0 || position + length > value.Length) throw new DeepLinkException("Corrupted string list");
+            var rawLength = ReadVarInt(value, ref position);
+            if (rawLength > int.MaxValue || position + (int)rawLength > value.Length)
+                throw new DeepLinkException("Corrupted string list");
+            var length = (int)rawLength;
             result.Add(Utf8.GetString(value.Slice(position, length)));
             position += length;
         }
@@ -299,10 +316,10 @@ public static class DeepLinkCodec
         while (offset < der.Length)
         {
             var length = ReadDerElementLength(der, offset, out var headerLength);
-            if (length <= 0 || offset + headerLength + length > der.Length)
+            if (length <= 0 || headerLength <= 0 || length > der.Length - offset - headerLength)
             {
                 builder.AppendLine("-----BEGIN CERTIFICATE-----");
-                builder.AppendLine(Convert.ToBase64String(der, Base64FormattingOptions.InsertLineBreaks));
+                builder.AppendLine(Convert.ToBase64String(der[offset..], Base64FormattingOptions.InsertLineBreaks));
                 builder.AppendLine("-----END CERTIFICATE-----");
                 break;
             }

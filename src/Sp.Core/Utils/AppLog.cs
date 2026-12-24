@@ -74,6 +74,7 @@ public static class AppLog
             while (Buffer.Count > MaxMemoryEntries) Buffer.RemoveFirst();
         }
         Pending.Enqueue(entry);
+        while (Pending.Count > MaxMemoryEntries) Pending.TryDequeue(out _);
         try { EntryAdded?.Invoke(entry); } catch { /* listeners must not break logging */ }
     }
 

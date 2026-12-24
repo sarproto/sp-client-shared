@@ -54,25 +54,29 @@ public sealed class AsyncRelayCommand : ICommand
 {
     private readonly Func<object?, Task> _execute;
     private readonly Func<object?, bool>? _canExecute;
-    private bool _running;
+    private readonly bool _allowConcurrent;
+    private int _runningCount;
 
-    public AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null)
-        : this(_ => execute(), canExecute == null ? null : _ => canExecute())
+    public AsyncRelayCommand(Func<Task> execute, Func<bool>? canExecute = null, bool allowConcurrent = false)
+        : this(_ => execute(), canExecute == null ? null : _ => canExecute(), allowConcurrent)
     {
     }
 
-    public AsyncRelayCommand(Func<object?, Task> execute, Func<object?, bool>? canExecute = null)
+    public AsyncRelayCommand(Func<object?, Task> execute, Func<object?, bool>? canExecute = null,
+        bool allowConcurrent = false)
     {
         _execute = execute;
         _canExecute = canExecute;
+        _allowConcurrent = allowConcurrent;
     }
 
-    public bool CanExecute(object? parameter) => !_running && (_canExecute?.Invoke(parameter) ?? true);
+    public bool CanExecute(object? parameter) =>
+        (_allowConcurrent || _runningCount == 0) && (_canExecute?.Invoke(parameter) ?? true);
 
     public async void Execute(object? parameter)
     {
-        if (_running) return;
-        _running = true;
+        if (!_allowConcurrent && _runningCount > 0) return;
+        Interlocked.Increment(ref _runningCount);
         RaiseCanExecuteChanged();
         try
         {
@@ -84,7 +88,7 @@ public sealed class AsyncRelayCommand : ICommand
         }
         finally
         {
-            _running = false;
+            Interlocked.Decrement(ref _runningCount);
             RaiseCanExecuteChanged();
         }
     }

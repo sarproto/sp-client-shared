@@ -20,11 +20,13 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: true
 
 jobs:
-  build-test-pack-release:
-    name: Build, test, pack and release (net10.0)
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
+  test:
+    name: Build & Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,20 +45,43 @@ jobs:
       - name: Test
         run: >-
           dotnet test Sp.Shared.slnx -c Release --no-build
-          --logger "trx;LogFileName=shared-tests.trx"
+          --logger "trx;LogFileName=shared-tests-${{ matrix.os }}.trx"
           --results-directory artifacts/test-results
 
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shared-test-results-${{ matrix.os }}
+          path: artifacts/test-results
+          if-no-files-found: ignore
+
+  pack:
+    name: Pack NuGet packages
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
       - name: Pack libraries
+        shell: bash
         run: |
+          set -euo pipefail
+          pkg_version="1.2.0"
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            pkg_version="${GITHUB_REF_NAME#v}"
+          else
+            pkg_version="1.2.0-build.${GITHUB_RUN_NUMBER}"
+          fi
           mkdir -p artifacts/packages
           for project in src/*/*.csproj; do
-            dotnet pack "$project" -c Release --no-build -o artifacts/packages
+            dotnet pack "$project" -c Release -p:PackageVersion="$pkg_version" -o artifacts/packages
           done
           (cd artifacts/packages && sha256sum *.nupkg > SHA256SUMS.txt)
-
-      - name: Upload packages
+      - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
         with:
           name: sp-client-shared-packages
           path: |
@@ -64,38 +89,46 @@ jobs:
             artifacts/packages/SHA256SUMS.txt
           if-no-files-found: error
 
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
+  release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: pack
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          name: shared-test-results
-          path: artifacts/test-results
-          if-no-files-found: ignore
-
-      - name: Publish build pre-release (main)
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+          name: sp-client-shared-packages
+          path: artifacts/packages
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          TAG: build-${{ github.run_number }}
           SHA: ${{ github.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh release create "$TAG" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
-            --target "$SHA" \
-            --title "Shared libraries build ${{ github.run_number }}" \
-            --prerelease \
-            --notes "Automated build from the main branch. Commit: $SHA. Run: $RUN_URL"
-
-      - name: Publish stable release (version tag)
-        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          TAG: ${{ github.ref_name }}
-          SHA: ${{ github.sha }}
-        run: |
-          gh release create "$TAG" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
-            --target "$SHA" \
-            --title "Sp UI shared libraries $TAG" \
-            --generate-notes
+          set -euo pipefail
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            tag="${GITHUB_REF_NAME}"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt --clobber
+            else
+              gh release create "$tag" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
+                --target "$SHA" \
+                --title "SarProto Shared Libraries $tag" \
+                --generate-notes \
+                --latest
+            fi
+          else
+            tag="build-${GITHUB_RUN_NUMBER}"
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt --clobber
+            else
+              gh release create "$tag" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
+                --target "$SHA" \
+                --title "Shared libraries build ${GITHUB_RUN_NUMBER}" \
+                --prerelease \
+                --notes "Automated build from main. Commit: $SHA. Run: $RUN_URL"
+            fi
+          fi

@@ -20,6 +20,7 @@ public sealed class ImportResult
 {
     public Profile Profile { get; init; } = new();
     public ConnectionMode? Mode { get; init; }
+    public RuleAction? FinalAction { get; init; }
     public List<RoutingRule> Rules { get; init; } = [];
     public List<string> Warnings { get; init; } = [];
     public ImportKind Kind { get; init; }
@@ -185,9 +186,11 @@ public static class ProfileImporter
         }
 
         var rules = new List<RoutingRule>();
-        var exclusionAction = string.Equals(Str(model, "vpn_mode"), "selective", StringComparison.OrdinalIgnoreCase)
-            ? RuleAction.Proxy
-            : RuleAction.Direct;
+        var isSelective = string.Equals(Str(model, "vpn_mode"), "selective", StringComparison.OrdinalIgnoreCase);
+        var exclusionAction = isSelective ? RuleAction.Proxy : RuleAction.Direct;
+        RuleAction? finalAction = model.ContainsKey("vpn_mode")
+            ? (isSelective ? RuleAction.Direct : RuleAction.Proxy)
+            : null;
         foreach (var exclusion in Arr(model, "exclusions"))
         {
             var rule = ExclusionToRule(exclusion, exclusionAction);
@@ -208,6 +211,7 @@ public static class ProfileImporter
         {
             Profile = profile,
             Mode = mode,
+            FinalAction = finalAction,
             Rules = rules,
             Warnings = warnings,
             Kind = ImportKind.Toml,

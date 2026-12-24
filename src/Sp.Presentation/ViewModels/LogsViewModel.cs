@@ -6,7 +6,7 @@ using Sp.Presentation.Services;
 
 namespace Sp.Presentation.ViewModels;
 
-public sealed class LogsViewModel : ObservableObject
+public sealed class LogsViewModel : ObservableObject, IDisposable
 {
     private const int MaxEntries = 4000;
     private readonly IAppPaths _paths;
@@ -15,6 +15,7 @@ public sealed class LogsViewModel : ObservableObject
     private readonly IClipboardService _clipboard;
     private readonly IShellLauncher _shell;
     private readonly List<LogEntry> _all = [];
+    private readonly Action<LogEntry> _entryHandler;
     private string _search = "";
     private int _levelIndex;
     private int _sourceIndex;
@@ -35,7 +36,7 @@ public sealed class LogsViewModel : ObservableObject
             if (Matches(entry)) Entries.Add(entry);
         }
         Trim();
-        AppLog.EntryAdded += entry => _dispatcher.Post(() =>
+        _entryHandler = entry => _dispatcher.Post(() =>
         {
             _all.Add(entry);
             if (_all.Count > MaxEntries) _all.RemoveRange(0, _all.Count - MaxEntries);
@@ -46,6 +47,7 @@ public sealed class LogsViewModel : ObservableObject
             }
             Raise(nameof(CountText), nameof(IsEmpty));
         });
+        AppLog.EntryAdded += _entryHandler;
         ClearCommand = new RelayCommand(Clear);
         CopyVisibleCommand = new AsyncRelayCommand(CopyVisibleAsync);
         ExportCommand = new RelayCommand(Export);
@@ -177,4 +179,6 @@ public sealed class LogsViewModel : ObservableObject
     }
 
     private void OpenFolder() => _shell.OpenFolder(_paths.Logs);
+
+    public void Dispose() => AppLog.EntryAdded -= _entryHandler;
 }

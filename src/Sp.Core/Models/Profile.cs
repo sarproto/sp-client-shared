@@ -62,7 +62,9 @@ public static class TlsProfiles
         switch (normalized)
         {
             case "chrome": profile = TlsProfile.Chrome; return true;
-            case "chrome_canary": profile = TlsProfile.ChromeCanary; return true;
+            case "chrome_canary":
+            case "chromecanary":
+                profile = TlsProfile.ChromeCanary; return true;
             case "safari": profile = TlsProfile.Safari; return true;
             case "firefox": profile = TlsProfile.Firefox; return true;
             case "okhttp": profile = TlsProfile.OkHttp; return true;
@@ -198,8 +200,11 @@ public sealed class EndpointConfig
         if (address.StartsWith('['))
         {
             var close = address.IndexOf(']');
+            if (close <= 1) return (address, 443);
             var host = address[1..close];
-            var port = close + 2 <= address.Length ? int.TryParse(address[(close + 2)..], out var p) ? p : 443 : 443;
+            var port = close + 2 <= address.Length && address[close + 1] == ':'
+                ? int.TryParse(address[(close + 2)..], out var p) ? p : 443
+                : 443;
             return (host, port);
         }
         var idx = address.LastIndexOf(':');

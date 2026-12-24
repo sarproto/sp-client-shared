@@ -41,11 +41,13 @@ public sealed class ConnectionController : IAsyncDisposable
     private string _externalIp = "";
     private ConnectionMode _mode = ConnectionMode.Proxy;
     private Profile? _currentProfile;
-    private bool _userStopping;
-    private bool _suppressSessionEvents;
-    private bool _sessionReady;
+    private volatile bool _userStopping;
+    private volatile bool _suppressSessionEvents;
+    private volatile bool _sessionReady;
+    private long _connectionGeneration;
     private int _postConnectStarted;
     private int _reconnectAttempts;
+    private CancellationTokenSource? _postConnectCts;
     private long _lastUp;
     private long _lastDown;
     private DateTimeOffset _lastStatsAt = DateTimeOffset.Now;
@@ -86,24 +88,27 @@ public sealed class ConnectionController : IAsyncDisposable
 
     public ConnectionStatus GetStatus()
     {
-        return new ConnectionStatus
+        lock (_statusGate)
         {
-            State = _connectionState,
-            Message = _message,
-            Error = _error,
-            ConnectedAt = _connectedAt,
-            Mode = _mode,
-            ProfileId = _currentProfile?.Id,
-            ProfileName = _currentProfile?.Name ?? "",
-            Endpoint = _currentProfile?.Endpoint.DisplayHost ?? "",
-            LatencyMs = _latency,
-            ExternalIp = _externalIp,
-            IsElevated = _privileges.IsElevated,
-            ActiveConnections = _traffic.ActiveConnections,
-            RuleHitsProxy = _traffic.RuleHitsProxy,
-            RuleHitsDirect = _traffic.RuleHitsDirect,
-            RuleHitsBlocked = _traffic.RuleHitsBlocked,
-        };
+            return new ConnectionStatus
+            {
+                State = _connectionState,
+                Message = _message,
+                Error = _error,
+                ConnectedAt = _connectedAt,
+                Mode = _mode,
+                ProfileId = _currentProfile?.Id,
+                ProfileName = _currentProfile?.Name ?? "",
+                Endpoint = _currentProfile?.Endpoint.DisplayHost ?? "",
+                LatencyMs = _latency,
+                ExternalIp = _externalIp,
+                IsElevated = _privileges.IsElevated,
+                ActiveConnections = _traffic.ActiveConnections,
+                RuleHitsProxy = _traffic.RuleHitsProxy,
+                RuleHitsDirect = _traffic.RuleHitsDirect,
+                RuleHitsBlocked = _traffic.RuleHitsBlocked,
+            };
+        }
     }
 
     private void RaiseStatus()
@@ -113,11 +118,14 @@ public sealed class ConnectionController : IAsyncDisposable
 
     private void SetState(ConnectionState state, string message, string? error = null)
     {
-        _connectionState = state;
-        _message = message;
-        _error = error;
-        if (state == ConnectionState.Connected) _connectedAt ??= DateTimeOffset.Now;
-        else if (state is ConnectionState.Disconnected or ConnectionState.Error) _connectedAt = null;
+        lock (_statusGate)
+        {
+            _connectionState = state;
+            _message = message;
+            _error = error;
+            if (state == ConnectionState.Connected) _connectedAt ??= DateTimeOffset.Now;
+            else if (state is ConnectionState.Disconnected or ConnectionState.Error) _connectedAt = null;
+        }
         RaiseStatus();
     }
 
@@ -151,9 +159,11 @@ public sealed class ConnectionController : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            var effectiveMode = _backend.SupportsProxyMode ? mode : ConnectionMode.Tun;
             if (_connectionState is ConnectionState.Connected or ConnectionState.Connecting or ConnectionState.Reconnecting)
-                await DisconnectCoreAsync("Switching server").ConfigureAwait(false);
+                await DisconnectCoreAsync("Switching server", restoreProxy: !isReconnect).ConfigureAwait(false);
 
+            Interlocked.Increment(ref _connectionGeneration);
             _userStopping = false;
             _suppressSessionEvents = false;
             _sessionReady = false;
@@ -162,7 +172,7 @@ public sealed class ConnectionController : IAsyncDisposable
             _userCancelCts?.Dispose();
             _userCancelCts = new CancellationTokenSource();
             _currentProfile = profile.Clone();
-            _mode = mode;
+            _mode = effectiveMode;
             _latency = 0;
             _externalIp = "";
             _traffic = new TrafficSnapshot();
@@ -175,6 +185,7 @@ public sealed class ConnectionController : IAsyncDisposable
             if (_currentProfile.Endpoint.Password.Length == 0)
                 _currentProfile.Endpoint.Password = profile.Endpoint.Password;
 
+            var subscriptionUpdated = false;
             if (!_currentProfile.Endpoint.HasStaticConnectionParameters)
             {
                 if (string.IsNullOrWhiteSpace(_currentProfile.Endpoint.SubscriptionUrl))
@@ -182,9 +193,10 @@ public sealed class ConnectionController : IAsyncDisposable
                 SetState(ConnectionState.Connecting, "Loading subscription…");
                 await RefreshSubscriptionInternalAsync(_currentProfile, useProxy: false, cancellationToken)
                     .ConfigureAwait(false);
+                subscriptionUpdated = true;
             }
 
-            if (mode == ConnectionMode.Proxy)
+            if (effectiveMode == ConnectionMode.Proxy)
             {
                 EnsurePortAvailable(_state.Settings.ProxyPort, "the SOCKS router");
                 EnsurePortAvailable(_state.Settings.EngineSocksPort, "the local SOCKS engine");
@@ -194,9 +206,11 @@ public sealed class ConnectionController : IAsyncDisposable
             {
                 Profile = _currentProfile,
                 Settings = _state.Settings.Clone(),
-                Mode = mode,
+                Mode = effectiveMode,
                 Rules = _state.Rules.Select(r => r.Clone()).ToList(),
                 Routing = _state.Routing.Clone(),
+                MatcherFactory = () => _state.CreateMatcher(),
+                RulesProvider = () => _state.Rules.ToArray(),
             };
 
             _sessionCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken,
@@ -213,7 +227,7 @@ public sealed class ConnectionController : IAsyncDisposable
             _connectedAt = DateTimeOffset.Now;
             _reconnectAttempts = 0;
 
-            if (mode == ConnectionMode.Proxy && _state.Settings.EnableSystemProxy && _systemProxy.IsSupported)
+            if (effectiveMode == ConnectionMode.Proxy && _state.Settings.EnableSystemProxy && _systemProxy.IsSupported)
             {
                 _proxySnapshot ??= _systemProxy.Capture();
                 _systemProxy.Enable($"127.0.0.1:{_state.Settings.ProxyPort}");
@@ -223,14 +237,24 @@ public sealed class ConnectionController : IAsyncDisposable
             _sessionReady = true;
             SetState(ConnectionState.Connected, "Connected");
             AppLog.Info("app", $"Connected to {_currentProfile.Name} ({_currentProfile.Endpoint.DisplayHost})");
+            var refreshedEndpoint = subscriptionUpdated ? _currentProfile.Endpoint.Clone() : null;
+            var refreshedName = subscriptionUpdated ? _currentProfile.Name : null;
             await _dispatcher.InvokeAsync(() =>
             {
+                if (refreshedEndpoint != null)
+                {
+                    profile.Endpoint = refreshedEndpoint;
+                    if (!string.IsNullOrWhiteSpace(refreshedName)) profile.Name = refreshedName;
+                    profile.UpdatedAt = DateTimeOffset.Now;
+                }
                 _state.SelectProfile(profile);
                 _state.SaveProfiles();
             }).ConfigureAwait(false);
             SaveRuntimeState(_session.ConfigPath ?? "", connected: true);
             StartTimers();
-            _ = RunPostConnectOnceAsync();
+            _postConnectCts?.Dispose();
+            _postConnectCts = new CancellationTokenSource();
+            _ = RunPostConnectOnceAsync(_postConnectCts.Token);
         }
         catch (ElevationRequiredException)
         {
@@ -282,7 +306,8 @@ public sealed class ConnectionController : IAsyncDisposable
                 {
                     _connectedAt ??= DateTimeOffset.Now;
                     SetState(ConnectionState.Connected, "Connected");
-                    _ = RunPostConnectOnceAsync();
+                    var ct = _postConnectCts?.Token ?? CancellationToken.None;
+                    _ = RunPostConnectOnceAsync(ct);
                 }
                 break;
             case VpnSessionState.Recovering:
@@ -309,30 +334,46 @@ public sealed class ConnectionController : IAsyncDisposable
     private async Task HandleUnexpectedDisconnectAsync(string error)
     {
         if (_disposed || _suppressSessionEvents) return;
-        AppLog.Warn("app", "Connection lost: " + error);
-        var profile = _currentProfile;
-        var mode = _mode;
-        var keepKillSwitch = _state.Settings.KillSwitch && mode == ConnectionMode.Proxy;
-        _suppressSessionEvents = true;
-        await CleanupAsync(restoreProxy: !keepKillSwitch).ConfigureAwait(false);
-        if (keepKillSwitch)
-        {
-            _runtime.Save(new RuntimeState
-            {
-                IsConnected = true,
-                ProfileId = profile?.Id,
-                Mode = mode,
-                ProxySnapshot = _proxySnapshot,
-                ConnectedAt = _connectedAt,
-            });
-        }
-        SetState(ConnectionState.Error, "Connection lost", error);
-        if (!_state.Settings.AutoReconnect || profile == null || _reconnectAttempts >= 5) return;
+        Profile? profile;
+        ConnectionMode mode;
+        bool keepKillSwitch;
+        long generation;
 
-        _reconnectAttempts++;
-        SetState(ConnectionState.Reconnecting, $"Reconnecting ({_reconnectAttempts}/5)…");
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            if (_disposed || _suppressSessionEvents || _userStopping) return;
+            AppLog.Warn("app", "Connection lost: " + error);
+            profile = _currentProfile;
+            mode = _mode;
+            generation = Interlocked.Read(ref _connectionGeneration);
+            keepKillSwitch = _state.Settings.KillSwitch && mode == ConnectionMode.Proxy;
+            _suppressSessionEvents = true;
+            await CleanupAsync(restoreProxy: !keepKillSwitch).ConfigureAwait(false);
+            if (keepKillSwitch)
+            {
+                _runtime.Save(new RuntimeState
+                {
+                    IsConnected = true,
+                    ProfileId = profile?.Id,
+                    Mode = mode,
+                    ProxySnapshot = _proxySnapshot,
+                    ConnectedAt = _connectedAt,
+                });
+            }
+            SetState(ConnectionState.Error, "Connection lost", error);
+            if (!_state.Settings.AutoReconnect || profile == null || _reconnectAttempts >= 5) return;
+
+            _reconnectAttempts++;
+            SetState(ConnectionState.Reconnecting, $"Reconnecting ({_reconnectAttempts}/5)…");
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
         await Task.Delay(TimeSpan.FromSeconds(Math.Min(2 * _reconnectAttempts, 8))).ConfigureAwait(false);
-        if (_disposed || _userStopping) return;
+        if (_disposed || _userStopping || Interlocked.Read(ref _connectionGeneration) != generation) return;
         try
         {
             await ConnectAsync(profile, mode, isReconnect: true).ConfigureAwait(false);
@@ -343,32 +384,42 @@ public sealed class ConnectionController : IAsyncDisposable
         }
     }
 
-    private async Task RunPostConnectOnceAsync()
+    private async Task RunPostConnectOnceAsync(CancellationToken cancellationToken)
     {
         if (Interlocked.Exchange(ref _postConnectStarted, 1) == 1) return;
-        await PostConnectAsync().ConfigureAwait(false);
+        await PostConnectAsync(cancellationToken).ConfigureAwait(false);
     }
 
-    private async Task PostConnectAsync()
+    private async Task PostConnectAsync(CancellationToken cancellationToken)
     {
         try
         {
             var profile = _currentProfile;
-            if (profile == null) return;
+            if (profile == null || cancellationToken.IsCancellationRequested) return;
             var (host, port) = profile.Endpoint.ParsePrimaryAddress();
-            var ping = await _networkProbe.TcpPingAsync(host, port, 4000).ConfigureAwait(false);
+            var ping = await _networkProbe.TcpPingAsync(host, port, 4000, cancellationToken).ConfigureAwait(false);
+            if (cancellationToken.IsCancellationRequested) return;
             if (ping >= 0)
             {
-                _latency = ping;
+                lock (_statusGate) _latency = ping;
                 _state.PingCache[profile.Id] = ping;
             }
             if (_state.Settings.DetectExternalIp)
             {
-                var proxy = _mode == ConnectionMode.Proxy ? $"127.0.0.1:{_state.Settings.ProxyPort}" : null;
-                _externalIp = await _networkProbe.GetExternalIpAsync(proxy).ConfigureAwait(false);
+                var proxy = _mode == ConnectionMode.Proxy && _backend.SupportsProxyMode
+                    ? $"127.0.0.1:{_state.Settings.ProxyPort}"
+                    : null;
+                var ip = await _networkProbe.GetExternalIpAsync(proxy, cancellationToken).ConfigureAwait(false);
+                if (cancellationToken.IsCancellationRequested) return;
+                lock (_statusGate) _externalIp = ip;
             }
             RaiseStatus();
-            StartPingTimer();
+            if (!cancellationToken.IsCancellationRequested)
+                StartPingTimer();
+        }
+        catch (OperationCanceledException)
+        {
+            // Disconnected during post-connect checks.
         }
         catch (Exception ex)
         {
@@ -386,17 +437,22 @@ public sealed class ConnectionController : IAsyncDisposable
     private void StartPingTimer()
     {
         _pingTimer?.Dispose();
-        _pingTimer = new Timer(async _ => await PingAsync().ConfigureAwait(false), null, 30000, 30000);
+        _pingTimer = new Timer(_ =>
+        {
+            _ = PingAsync().ContinueWith(t =>
+                AppLog.Debug("app", "Ping error: " + t.Exception?.GetBaseException().Message),
+                TaskContinuationOptions.OnlyOnFaulted);
+        }, null, 30000, 30000);
     }
 
     private async Task PingAsync()
     {
         var profile = _currentProfile;
-        if (profile == null) return;
+        if (profile == null || _connectionState != ConnectionState.Connected) return;
         var (host, port) = profile.Endpoint.ParsePrimaryAddress();
         var ping = await _networkProbe.TcpPingAsync(host, port, 4000).ConfigureAwait(false);
         if (ping < 0) return;
-        _latency = ping;
+        lock (_statusGate) _latency = ping;
         _state.PingCache[profile.Id] = ping;
         RaiseStatus();
     }
@@ -458,12 +514,13 @@ public sealed class ConnectionController : IAsyncDisposable
         }
     }
 
-    private async Task DisconnectCoreAsync(string reason)
+    private async Task DisconnectCoreAsync(string reason, bool restoreProxy = true)
     {
         _userStopping = true;
         _suppressSessionEvents = true;
+        Interlocked.Increment(ref _connectionGeneration);
         SetState(ConnectionState.Disconnecting, reason + "…");
-        await CleanupAsync(restoreProxy: true).ConfigureAwait(false);
+        await CleanupAsync(restoreProxy: restoreProxy).ConfigureAwait(false);
         _currentProfile = null;
         _connectedAt = null;
         _traffic = new TrafficSnapshot();
@@ -479,6 +536,9 @@ public sealed class ConnectionController : IAsyncDisposable
         _statsTimer = null;
         _pingTimer?.Dispose();
         _pingTimer = null;
+        try { _postConnectCts?.Cancel(); } catch { /* ignore */ }
+        try { _postConnectCts?.Dispose(); } catch { /* ignore */ }
+        _postConnectCts = null;
         try { _sessionCts?.Cancel(); } catch { /* ignore */ }
 
         if (_session != null)
@@ -553,7 +613,7 @@ public sealed class ConnectionController : IAsyncDisposable
     {
         try
         {
-            var useProxy = _connectionState == ConnectionState.Connected && _mode == ConnectionMode.Proxy;
+            var useProxy = _connectionState == ConnectionState.Connected && _mode == ConnectionMode.Proxy && _backend.SupportsProxyMode;
             var proxy = useProxy ? $"socks5://127.0.0.1:{_state.Settings.EngineSocksPort}" : null;
             var result = await SubscriptionClient.FetchAsync(profile.Endpoint.SubscriptionUrl, profile.Endpoint,
                 proxy, cancellationToken).ConfigureAwait(false);

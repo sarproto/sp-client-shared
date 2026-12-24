@@ -63,8 +63,18 @@ public static class RoutingCompiler
                             continue;
                         }
                         var slash = entry.IndexOf('/');
-                        var ipPart = slash >= 0 ? entry[..slash] : entry;
-                        if (IPAddress.TryParse(ipPart, out _)) exclusions.Add(entry);
+                        if (slash >= 0)
+                        {
+                            var ipPart = entry[..slash];
+                            var prefixPart = entry[(slash + 1)..];
+                            if (IPAddress.TryParse(ipPart, out var net) &&
+                                int.TryParse(prefixPart, out var prefix) &&
+                                prefix >= 0 && prefix <= (net.AddressFamily == System.Net.Sockets.AddressFamily.InterNetworkV6 ? 128 : 32))
+                                exclusions.Add(entry);
+                            else
+                                unsupported.Add("invalid IP addresses");
+                        }
+                        else if (IPAddress.TryParse(entry, out _)) exclusions.Add(entry);
                         else if (entry.Contains('-'))
                         {
                             var range = ParseIpRange(entry);

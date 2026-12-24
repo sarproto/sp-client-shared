@@ -27,7 +27,7 @@ public sealed class ProfileItem : ObservableObject
     public Guid Id => Profile.Id;
     public string Name => Profile.Name;
     public string Host => Profile.Subtitle;
-    public string Initial => Profile.Name is { Length: > 0 } ? Profile.Name[..1].ToUpperInvariant() : "T";
+    public string Initial => Profile.Name is { Length: > 0 } ? Profile.Name[..1].ToUpperInvariant() : "S";
     public string Protocol => Profile.ProtocolBadge;
     public string Tls => Profile.Endpoint.TlsProfile.ToDisplayName();
     public bool HasSubscription => Profile.HasSubscription;
@@ -264,12 +264,15 @@ public sealed class ServersViewModel : ObservableObject
         }
     }
 
+    public event Action? RulesImported;
+
     public async Task ApplyImportAsync(ImportResult result)
     {
         try
         {
             var profile = result.Profile;
-            if (string.IsNullOrWhiteSpace(profile.Name) || profile.Name == "Imported server")
+            if ((string.IsNullOrWhiteSpace(profile.Name) || profile.Name == "Imported server") &&
+                !string.IsNullOrWhiteSpace(profile.Endpoint.Hostname))
                 profile.Name = profile.Endpoint.Hostname;
 
             _state.AddProfile(profile);
@@ -281,7 +284,7 @@ public sealed class ServersViewModel : ObservableObject
                 _state.SaveSettings();
             }
 
-            if (result.Rules.Count > 0)
+            if (result.Rules.Count > 0 || result.FinalAction != null)
             {
                 var apply = _dialogs.Confirm("Import rules?",
                     $"Routing rules found in the configuration: {result.Rules.Count}. Add them to the current ones?",
@@ -293,7 +296,9 @@ public sealed class ServersViewModel : ObservableObject
                         rule.Id = Guid.NewGuid();
                         _state.Rules.Add(rule);
                     }
+                    if (result.FinalAction is { } final) _state.Routing.FinalAction = final;
                     _state.SaveRouting();
+                    RulesImported?.Invoke();
                 }
             }
 

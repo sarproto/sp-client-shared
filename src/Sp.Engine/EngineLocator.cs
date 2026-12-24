@@ -69,17 +69,23 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
             var startInfo = new ProcessStartInfo
             {
                 FileName = executablePath,
-                Arguments = "--version",
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
+            startInfo.ArgumentList.Add("--version");
             if (OperatingSystem.IsWindows()) startInfo.WindowStyle = ProcessWindowStyle.Hidden;
             using var process = Process.Start(startInfo);
             if (process == null) return "";
-            var output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
-            process.WaitForExit(5000);
+            var outTask = process.StandardOutput.ReadToEndAsync();
+            var errTask = process.StandardError.ReadToEndAsync();
+            if (!process.WaitForExit(5000))
+            {
+                try { process.Kill(entireProcessTree: true); } catch { /* ignore */ }
+                return "";
+            }
+            var output = (outTask.Wait(1000) ? outTask.Result : "") + (errTask.Wait(1000) ? errTask.Result : "");
             var line = output.Split('\n', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault()?.Trim() ?? "";
             return line.Length > 80 ? line[..80] : line;
         }
@@ -156,18 +162,22 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
                     using var gzip = new GZipStream(archive, CompressionMode.Decompress);
                     TarFile.ExtractToDirectory(gzip, extractDir, overwriteFiles: true);
                 }
+                var upstreamName = OperatingSystem.IsWindows() ? "trusttunnel_client.exe" : "trusttunnel_client";
                 var exe = Directory.EnumerateFiles(extractDir, ExecutableName, SearchOption.AllDirectories).FirstOrDefault()
-                          ?? throw new InvalidOperationException($"The archive does not contain {ExecutableName}");
+                          ?? Directory.EnumerateFiles(extractDir, upstreamName, SearchOption.AllDirectories).FirstOrDefault()
+                          ?? throw new InvalidOperationException($"The archive does not contain {ExecutableName} or {upstreamName}");
                 var sourceDir = Path.GetDirectoryName(exe)!;
                 Directory.CreateDirectory(paths.Engine);
-                foreach (var file in new[] { ExecutableName, "LICENSE.txt", "WINTUN_LICENSE.txt" }
+                var targetExe = Path.Combine(paths.Engine, ExecutableName);
+                File.Copy(exe, targetExe, overwrite: true);
+                foreach (var file in new[] { "LICENSE.txt", "WINTUN_LICENSE.txt" }
                              .Concat(platform.RuntimeFiles).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var source = Path.Combine(sourceDir, file);
                     if (File.Exists(source))
                         File.Copy(source, Path.Combine(paths.Engine, file), overwrite: true);
                 }
-                if (!File.Exists(Path.Combine(paths.Engine, ExecutableName)))
+                if (!File.Exists(targetExe))
                     throw new InvalidOperationException("Failed to install the engine");
                 if (!OperatingSystem.IsWindows())
                 {

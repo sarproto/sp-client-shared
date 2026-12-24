@@ -10,7 +10,9 @@ namespace Sp.Presentation.Services;
 public sealed record FilePickerFilter(string Name, IReadOnlyList<string> Extensions)
 {
     public string Pattern => string.Join(";", Extensions.Select(extension =>
-        extension.StartsWith("*.", StringComparison.Ordinal) ? extension : "*." + extension.TrimStart('.')));
+        extension.StartsWith("*.", StringComparison.Ordinal) ? extension
+        : extension.StartsWith('.') ? "*" + extension
+        : extension));
 }
 
 public static class FilePickerFilters
@@ -23,7 +25,9 @@ public static class FilePickerFilters
     public static readonly FilePickerFilter LogText = new("Text file", [".log", ".txt"]);
 
     public static FilePickerFilter EngineExecutable(string fileName) =>
-        new(fileName, [fileName, ".exe"]);
+        Path.HasExtension(fileName)
+            ? new(fileName, [fileName, ".exe"])
+            : new(fileName, [fileName]);
 }
 
 /// <summary>Modal dialogs and profile/rule/import editors.</summary>

@@ -34,7 +34,10 @@ public sealed partial class SocksRouter
         var decision = Decide(context);
         var ruleName = decision.Rule == null ? decision.Reason : decision.Rule.Name;
         if (decision.IsBlocked)
+        {
+            _stats.CountBlocked();
             return new RouteResult(decision, ruleName, null, "blocked by rule", Socks5.ReplyNotAllowed);
+        }
 
         try
         {
@@ -129,10 +132,15 @@ public sealed partial class SocksRouter
             if (Uri.TryCreate(requestTarget, UriKind.Absolute, out var absolute))
             {
                 var port = absolute.IsDefaultPort ? (absolute.Scheme == "https" ? 443 : 80) : absolute.Port;
+                var rawHost = absolute.Host.Trim('[', ']');
+                var isIp = IPAddress.TryParse(rawHost, out var parsedIp);
                 target = new Socks5Address
                 {
-                    Atyp = 0x03,
-                    Host = absolute.Host,
+                    Atyp = isIp
+                        ? (parsedIp!.AddressFamily == AddressFamily.InterNetworkV6 ? (byte)0x04 : (byte)0x01)
+                        : (byte)0x03,
+                    Address = isIp ? parsedIp : null,
+                    Host = isIp ? parsedIp!.ToString() : rawHost,
                     Port = port,
                 };
                 path = absolute.PathAndQuery;
@@ -167,10 +175,13 @@ public sealed partial class SocksRouter
                 if (string.Equals(method, "CONNECT", StringComparison.OrdinalIgnoreCase))
                 {
                     await stream.WriteAsync(Encoding.ASCII.GetBytes(
-                        "HTTP/1.1 200 Connection Established\r\nProxy-Agent: SpUI\r\n\r\n"),
+                        "HTTP/1.1 200 Connection Established\r\nProxy-Agent: Sp\r\n\r\n"),
                         cancellationToken).ConfigureAwait(false);
                     if (extraBytes.Length > 0)
+                    {
                         await route.Remote.GetStream().WriteAsync(extraBytes, cancellationToken).ConfigureAwait(false);
+                        _stats.AddUp(extraBytes.Length);
+                    }
                 }
                 else
                 {
@@ -219,7 +230,7 @@ public sealed partial class SocksRouter
             var decoded = Encoding.UTF8.GetString(Convert.FromBase64String(parts[1]));
             var colon = decoded.IndexOf(':');
             if (colon < 0) return false;
-            return decoded[..colon] == username && decoded[(colon + 1)..] == password;
+            return decoded[..colon] == (username ?? "") && decoded[(colon + 1)..] == (password ?? "");
         }
         catch
         {
@@ -274,14 +285,43 @@ public sealed partial class SocksRouter
     {
         address = null!;
         value = value.Trim();
-        var uri = value.Contains("://", StringComparison.Ordinal)
-            ? value
-            : "http://" + value;
-        if (!Uri.TryCreate(uri, UriKind.Absolute, out var parsed) || string.IsNullOrWhiteSpace(parsed.Host))
-            return false;
-        var port = parsed.IsDefaultPort ? defaultPort : parsed.Port;
-        if (port is <= 0 or > 65535) return false;
-        if (IPAddress.TryParse(parsed.Host, out var ip))
+        if (value.Length == 0) return false;
+        // Strip scheme if accidentally supplied, then parse host/port manually so ":80" is never
+        // rewritten to defaultPort (e.g., 443) via Uri.IsDefaultPort.
+        var schemeIdx = value.IndexOf("://", StringComparison.Ordinal);
+        if (schemeIdx >= 0) value = value[(schemeIdx + 3)..];
+        var slashIdx = value.IndexOfAny(['/', '?', '#']);
+        if (slashIdx >= 0) value = value[..slashIdx];
+
+        string hostPart;
+        var port = defaultPort;
+        if (value.StartsWith('['))
+        {
+            var close = value.IndexOf(']');
+            if (close <= 1) return false;
+            hostPart = value[1..close];
+            if (close + 1 < value.Length)
+            {
+                if (value[close + 1] != ':' || !int.TryParse(value[(close + 2)..], out port))
+                    return false;
+            }
+        }
+        else
+        {
+            var colon = value.LastIndexOf(':');
+            if (colon > 0 && value.IndexOf(':') == colon)
+            {
+                hostPart = value[..colon];
+                if (!int.TryParse(value[(colon + 1)..], out port)) return false;
+            }
+            else
+            {
+                hostPart = value;
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(hostPart) || port is <= 0 or > 65535) return false;
+        if (IPAddress.TryParse(hostPart, out var ip))
         {
             address = new Socks5Address
             {
@@ -293,7 +333,7 @@ public sealed partial class SocksRouter
         }
         else
         {
-            address = new Socks5Address { Atyp = 0x03, Host = parsed.Host, Port = port };
+            address = new Socks5Address { Atyp = 0x03, Host = hostPart, Port = port };
         }
         return true;
     }

@@ -106,7 +106,11 @@ public sealed class SettingsViewModel : ObservableObject
         });
         ReloadChoices();
         _state.Profiles.CollectionChanged += (_, _) => services.Dispatcher.Post(ReloadChoices);
-        RefreshEngineInfo();
+        _ = Task.Run(() =>
+        {
+            try { RefreshEngineInfo(); }
+            catch (Exception ex) { AppLog.Debug("engine", "Engine probe failed: " + ex.Message); }
+        });
     }
 
     public AppState State => _state;
@@ -289,7 +293,7 @@ public sealed class SettingsViewModel : ObservableObject
         set
         {
             if (!Set(ref _enginePortText, value)) return;
-            if (int.TryParse(value, out var port) && port is > 0 and < 65535)
+            if (int.TryParse(value, out var port) && port is > 0 and <= 65535 && port != _state.Settings.ProxyPort)
             {
                 _state.Settings.EngineSocksPort = port;
                 _state.SaveSettings();
@@ -503,11 +507,14 @@ public sealed class SettingsViewModel : ObservableObject
     private void LocateEngine()
     {
         var fileName = _engineManager.ExecutableFileName;
+        var upstreamName = OperatingSystem.IsWindows() ? "trusttunnel_client.exe" : "trusttunnel_client";
         var path = _dialogs.OpenFile($"Select {fileName}", [FilePickerFilters.EngineExecutable(fileName)]);
         if (path == null) return;
-        if (!Path.GetFileName(path).Equals(fileName, StringComparison.OrdinalIgnoreCase))
+        var chosen = Path.GetFileName(path);
+        if (!chosen.Equals(fileName, StringComparison.OrdinalIgnoreCase) &&
+            !chosen.Equals(upstreamName, StringComparison.OrdinalIgnoreCase))
         {
-            _dialogs.Info("Invalid file", $"Select {fileName} specifically.");
+            _dialogs.Info("Invalid file", $"Select {fileName} or {upstreamName}.");
             return;
         }
         EnginePath = path;
@@ -554,6 +561,12 @@ public sealed class SettingsViewModel : ObservableObject
         keep.TunIncludedRoutes = defaults.TunIncludedRoutes;
         keep.TunExcludedRoutes = defaults.TunExcludedRoutes;
         keep.LogLevel = defaults.LogLevel;
+        keep.EnginePath = defaults.EnginePath;
+        keep.AllowLanConnections = defaults.AllowLanConnections;
+        keep.RouterUsername = defaults.RouterUsername;
+        keep.RouterPassword = defaults.RouterPassword;
+        keep.RouterPasswordEncrypted = defaults.RouterPasswordEncrypted;
+        keep.RegisterTtProtocol = defaults.RegisterTtProtocol;
         _state.SaveSettings();
         LaunchAtStartup = false;
         _theme.Apply(_state.Settings.Theme);

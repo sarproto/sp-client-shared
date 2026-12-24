@@ -44,8 +44,8 @@ public sealed partial class SocksRouter
         async Task<UpstreamUdpAssociation> GetUpstreamAsync()
         {
             if (upstream != null) return upstream;
-            upstream = await Task.Run(() => new UpstreamUdpAssociation(_options.UpstreamHost,
-                _options.UpstreamPort, SendToClient), linked.Token).ConfigureAwait(false);
+            upstream = await UpstreamUdpAssociation.CreateAsync(_options.UpstreamHost,
+                _options.UpstreamPort, SendToClient, linked.Token).ConfigureAwait(false);
             return upstream;
         }
         var directChannels = new ConcurrentDictionary<string, DirectUdpChannel>(StringComparer.OrdinalIgnoreCase);
@@ -53,7 +53,6 @@ public sealed partial class SocksRouter
 
         async Task ReceiveLoop()
         {
-            var buffer = new byte[65535];
             while (!linked.IsCancellationRequested)
             {
                 UdpReceiveResult result;
@@ -114,13 +113,34 @@ public sealed partial class SocksRouter
                     continue;
                 }
 
-                // Direct: resolve once and keep a channel per destination.
+                // Direct: resolve once (async) and keep a channel per destination, evicting idle ones.
                 try
                 {
-                    var channel = directChannels.GetOrAdd(key, _ => new DirectUdpChannel(target, response =>
+                    if (!directChannels.TryGetValue(key, out var channel))
                     {
-                        SendToClient(response);
-                    }, linked.Token));
+                        var created = await DirectUdpChannel.CreateAsync(target, SendToClient, linked.Token)
+                            .ConfigureAwait(false);
+                        if (created == null) continue;
+                        if (directChannels.TryAdd(key, created))
+                        {
+                            channel = created;
+                            // Bound channel count by evicting stale entries.
+                            if (directChannels.Count > 256)
+                            {
+                                var cutoff = DateTimeOffset.UtcNow.AddMinutes(-2);
+                                foreach (var kv in directChannels)
+                                {
+                                    if (kv.Value.LastUsed < cutoff && directChannels.TryRemove(kv.Key, out var evicted))
+                                        _ = evicted.DisposeAsync();
+                                }
+                            }
+                        }
+                        else
+                        {
+                            await created.DisposeAsync().ConfigureAwait(false);
+                            channel = directChannels[key];
+                        }
+                    }
                     _stats.AddUp(payload.Length);
                     await channel.SendAsync(payload, linked.Token).ConfigureAwait(false);
                 }
@@ -170,24 +190,32 @@ public sealed partial class SocksRouter
         private readonly IPEndPoint _target;
         private readonly Action<byte[]> _onResponse;
         private readonly CancellationTokenSource _cts;
+        public DateTimeOffset LastUsed { get; private set; } = DateTimeOffset.UtcNow;
 
-        public DirectUdpChannel(Socks5Address target, Action<byte[]> onResponse, CancellationToken cancellation)
+        private DirectUdpChannel(IPAddress address, int port, Action<byte[]> onResponse, CancellationToken cancellation)
         {
             _onResponse = onResponse;
             _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
-            var address = target.Address;
-            if (address == null)
-            {
-                var resolved = Dns.GetHostAddresses(target.Host).FirstOrDefault();
-                address = resolved ?? IPAddress.Loopback;
-            }
             if (address.IsIPv4MappedToIPv6) address = address.MapToIPv4();
-            _target = new IPEndPoint(address, target.Port);
+            _target = new IPEndPoint(address, port);
             _udp = new UdpClient(address.AddressFamily);
             _udp.Client.Bind(new IPEndPoint(address.AddressFamily == AddressFamily.InterNetworkV6
                 ? IPAddress.IPv6Any
                 : IPAddress.Any, 0));
             _ = Task.Run(ReceiveLoop, CancellationToken.None);
+        }
+
+        public static async Task<DirectUdpChannel?> CreateAsync(Socks5Address target, Action<byte[]> onResponse,
+            CancellationToken cancellation)
+        {
+            var address = target.Address;
+            if (address == null)
+            {
+                var resolved = await Dns.GetHostAddressesAsync(target.Host, cancellation).ConfigureAwait(false);
+                address = resolved.FirstOrDefault();
+                if (address == null) return null;
+            }
+            return new DirectUdpChannel(address, target.Port, onResponse, cancellation);
         }
 
         private async Task ReceiveLoop()
@@ -197,6 +225,7 @@ public sealed partial class SocksRouter
                 while (!_cts.IsCancellationRequested)
                 {
                     var result = await _udp.ReceiveAsync(_cts.Token).ConfigureAwait(false);
+                    LastUsed = DateTimeOffset.UtcNow;
                     _onResponse(UdpSocks.Build(result.Buffer, result.RemoteEndPoint));
                 }
             }
@@ -205,6 +234,7 @@ public sealed partial class SocksRouter
 
         public async ValueTask SendAsync(ReadOnlyMemory<byte> payload, CancellationToken cancellationToken)
         {
+            LastUsed = DateTimeOffset.UtcNow;
             await _udp.SendAsync(payload, _target, cancellationToken).ConfigureAwait(false);
         }
 
@@ -220,13 +250,15 @@ public sealed partial class SocksRouter
     private sealed class UpstreamUdpAssociation : IAsyncDisposable
     {
         private readonly UdpClient _udp;
+        private readonly TcpClient _control;
         private readonly IPEndPoint _relay;
         private readonly CancellationTokenSource _cts;
 
-        public UpstreamUdpAssociation(string host, int port, Action<byte[]> onResponse)
+        private UpstreamUdpAssociation(IPEndPoint relay, TcpClient control, Action<byte[]> onResponse)
         {
+            _relay = relay;
+            _control = control;
             _cts = new CancellationTokenSource();
-            _relay = UpstreamSocksClient.AssociateUdpAsync(host, port, _cts.Token).GetAwaiter().GetResult();
             _udp = new UdpClient(_relay.AddressFamily);
             _udp.Client.Bind(new IPEndPoint(_relay.AddressFamily == AddressFamily.InterNetworkV6
                 ? IPAddress.IPv6Any
@@ -245,6 +277,14 @@ public sealed partial class SocksRouter
             }, CancellationToken.None);
         }
 
+        public static async Task<UpstreamUdpAssociation> CreateAsync(string host, int port, Action<byte[]> onResponse,
+            CancellationToken cancellationToken)
+        {
+            var (relay, control) = await UpstreamSocksClient.AssociateUdpWithControlAsync(host, port, cancellationToken)
+                .ConfigureAwait(false);
+            return new UpstreamUdpAssociation(relay, control, onResponse);
+        }
+
         public async ValueTask SendAsync(byte[] datagram, CancellationToken cancellationToken) =>
             await _udp.SendAsync(datagram, datagram.Length, _relay).ConfigureAwait(false);
 
@@ -252,6 +292,7 @@ public sealed partial class SocksRouter
         {
             try { _cts.Cancel(); } catch { /* ignore */ }
             try { _udp.Dispose(); } catch { /* ignore */ }
+            try { _control.Dispose(); } catch { /* ignore */ }
             _cts.Dispose();
             return ValueTask.CompletedTask;
         }

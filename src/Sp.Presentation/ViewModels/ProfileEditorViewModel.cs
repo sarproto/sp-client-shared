@@ -53,6 +53,7 @@ public sealed class ProfileEditorViewModel : ObservableObject
         _clientRandomAuthKey = e.ClientRandomAuthKey;
         _dnsText = string.Join(Environment.NewLine, e.DnsUpstreams);
         Title = existing == null ? "New server" : "Server settings";
+        IsNew = existing == null;
         if (!string.IsNullOrWhiteSpace(title)) Title = title;
         TlsProfileOptions = TlsProfiles.All.Select(p => p.ToDisplayName()).ToList();
         RefreshSubscriptionCommand = new AsyncRelayCommand(RefreshSubscriptionAsync, () =>
@@ -60,7 +61,7 @@ public sealed class ProfileEditorViewModel : ObservableObject
     }
 
     public string Title { get; }
-    public bool IsNew => _profile.CreatedAt == default;
+    public bool IsNew { get; }
     public IReadOnlyList<string> ProtocolOptions { get; } = ["HTTP/2 (TLS)", "HTTP/3 (QUIC)"];
     public IReadOnlyList<string> TlsProfileOptions { get; }
     public AsyncRelayCommand RefreshSubscriptionCommand { get; }
@@ -316,6 +317,7 @@ public sealed class ProfileEditorViewModel : ObservableObject
             ClientRandom = endpoint.ClientRandom;
             ClientRandomAuthKey = endpoint.ClientRandomAuthKey;
             DnsText = string.Join(Environment.NewLine, endpoint.DnsUpstreams);
+            _profile.Endpoint.SubscriptionLastFetchedAt = endpoint.SubscriptionLastFetchedAt;
             if (string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(result.ServerName))
                 Name = result.ServerName!;
             Status = "Subscription loaded · " + DateTime.Now.ToString("HH:mm:ss");

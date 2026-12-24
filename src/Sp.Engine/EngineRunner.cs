@@ -148,20 +148,22 @@ public sealed class EngineRunner : IAsyncDisposable
         _recentErrors.Clear();
         LastError = null;
         _ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _readCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _readCts?.Dispose();
+        _readCts = new CancellationTokenSource();
 
         var startInfo = new ProcessStartInfo
         {
             FileName = executablePath,
-            Arguments = $"-c \"{configPath}\"",
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
-            CreateNoWindow = false,
+            CreateNoWindow = true,
             StandardOutputEncoding = new UTF8Encoding(false),
             StandardErrorEncoding = new UTF8Encoding(false),
         };
+        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add(configPath);
         if (OperatingSystem.IsWindows()) startInfo.WindowStyle = ProcessWindowStyle.Hidden;
         startInfo.Environment["RUST_BACKTRACE"] = "1";
 
@@ -328,6 +330,15 @@ public sealed class EngineRunner : IAsyncDisposable
         }
 
         try { _readCts?.Cancel(); } catch { /* ignore */ }
+        if (_stderrTask != null || _stdoutTask != null)
+        {
+            var tasks = new[] { _stderrTask, _stdoutTask }.Where(t => t != null).Cast<Task>().ToArray();
+            try { await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(false); } catch { /* ignore */ }
+            _stderrTask = null;
+            _stdoutTask = null;
+        }
+        try { _readCts?.Dispose(); } catch { /* ignore */ }
+        _readCts = null;
         try { process.Dispose(); } catch { /* ignore */ }
         _process = null;
         SetState(EngineState.Stopped);

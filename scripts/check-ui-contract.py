@@ -7,6 +7,7 @@ Run from a client repository root:
 from __future__ import annotations
 
 import argparse
+import html
 import pathlib
 import re
 import sys
@@ -44,7 +45,10 @@ def main() -> int:
         for text in texts:
             needle = f'"{text}"'
             for path in sources:
-                if needle in path.read_text(encoding="utf-8", errors="ignore"):
+                content = path.read_text(encoding="utf-8", errors="ignore")
+                if path.suffix in {".xaml", ".axaml"}:
+                    content = html.unescape(content)
+                if needle in content:
                     failures.append(f"{path.relative_to(repo)}: hardcoded shared UI text {needle}; use UiContract/ViewModel")
         if "UiContract" not in combined and "HeroTitle" not in combined:
             failures.append(f"{repo.name}: platform head does not reference the shared UI contract")

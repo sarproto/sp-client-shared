@@ -33,16 +33,19 @@ public sealed class DesktopVpnBackend(
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             foreach (var process in Process.GetProcessesByName(processName))
             {
-                try
+                using (process)
                 {
-                    if (!string.Equals(process.MainModule?.FileName, engine.ExecutablePath, comparison)) continue;
-                    process.Kill(entireProcessTree: true);
-                    process.WaitForExit(3000);
-                    AppLog.Info("app", $"Stopped a hung engine process (PID {process.Id})");
-                }
-                catch
-                {
-                    // A process owned by another user or already exiting is not our concern.
+                    try
+                    {
+                        if (!string.Equals(process.MainModule?.FileName, engine.ExecutablePath, comparison)) continue;
+                        process.Kill(entireProcessTree: true);
+                        process.WaitForExit(3000);
+                        AppLog.Info("app", $"Stopped a hung engine process (PID {process.Id})");
+                    }
+                    catch
+                    {
+                        // A process owned by another user or already exiting is not our concern.
+                    }
                 }
             }
         }

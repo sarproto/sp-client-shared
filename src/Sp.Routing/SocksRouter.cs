@@ -36,7 +36,7 @@ public sealed partial class SocksRouter : IAsyncDisposable
         _listener = new TcpListener(address, _options.ListenPort);
         _listener.Start(256);
         LocalEndpoint = (IPEndPoint)_listener.LocalEndpoint;
-        _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        _cts = new CancellationTokenSource();
         _acceptTask = AcceptLoopAsync(_cts.Token);
         AppLog.Info("router", $"SOCKS router listening on {LocalEndpoint.Address}:{LocalEndpoint.Port}");
         Trace?.Invoke($"Router started on {LocalEndpoint.Address}:{LocalEndpoint.Port}");
@@ -102,9 +102,11 @@ public sealed partial class SocksRouter : IAsyncDisposable
         {
             client.NoDelay = true;
             var remote = (IPEndPoint?)client.Client.RemoteEndPoint;
-            var process = remote == null || _options.ProcessResolver == null
+            var needsProcessLookup = remote != null && _options.ProcessResolver != null &&
+                                     (_options.NeedsProcessLookup?.Invoke() ?? true);
+            var process = !needsProcessLookup
                 ? null
-                : _options.ProcessResolver.GetProcessName(remote, LocalEndpoint!.Port);
+                : _options.ProcessResolver!.GetProcessName(remote!, LocalEndpoint!.Port);
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(TimeSpan.FromSeconds(30));
             var stream = client.GetStream();

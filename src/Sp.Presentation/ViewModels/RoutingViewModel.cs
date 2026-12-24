@@ -277,11 +277,21 @@ public sealed class RoutingViewModel : ObservableObject
     {
         try
         {
-            var host = TestHost.Trim();
+            var host = TestHost.Trim().Trim('[', ']');
             IPAddress? address = IPAddress.TryParse(host, out var parsed) ? parsed : null;
-            if (address == null && Uri.TryCreate(host, UriKind.Absolute, out var uri)) host = uri.Host;
+            if (address == null && Uri.TryCreate(TestHost.Trim(), UriKind.Absolute, out var uri))
+            {
+                var uriHost = uri.Host.Trim('[', ']');
+                if (IPAddress.TryParse(uriHost, out var uriIp)) address = uriIp;
+                host = uriHost;
+            }
             var port = int.TryParse(TestPort, out var p) ? p : 443;
-            var protocol = TestProtocolIndex == 2 ? RuleProtocol.Udp : RuleProtocol.Tcp;
+            var protocol = TestProtocolIndex switch
+            {
+                1 => RuleProtocol.Tcp,
+                2 => RuleProtocol.Udp,
+                _ => RuleProtocol.Any,
+            };
             var context = new RoutingContext
             {
                 Host = host,
