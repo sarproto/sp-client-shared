@@ -1,11 +1,11 @@
 # Cross-platform UI contract
 
 All platform heads (Windows WPF, macOS Avalonia, Android, iOS) render the same portable
-`Sp.Presentation` view models and must stay consistent in navigation, copy and palette.
+`St.Presentation` view models and must stay consistent in navigation, copy and palette.
 
 ## Single source of truth
 
-`src/Sp.Presentation/UiContract.cs` defines:
+`src/St.Presentation/UiContract.cs` defines:
 
 - `UiContract.Sections` — canonical navigation keys/titles/icons/groups/subtitles. `MainViewModel`
   builds its `NavItems` only from this list.
@@ -27,7 +27,7 @@ All platform heads (Windows WPF, macOS Avalonia, Android, iOS) render the same p
 
 ## Automated guarantees
 
-- `tests/Sp.Shared.Tests/UiContractTests.cs` verifies that `MainViewModel` navigation and
+- `tests/St.Shared.Tests/UiContractTests.cs` verifies that `MainViewModel` navigation and
   dashboard hero texts are derived from `UiContract`.
 - `scripts/check-ui-contract.py` runs in every client repository CI (after checkout, before build)
   and fails if a platform head hardcodes a shared UI text or stops consuming the contract:

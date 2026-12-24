@@ -1,64 +1,64 @@
-# Porting Sp UI to macOS, iOS and Android
+# Porting St UI to macOS, iOS and Android
 
 The application is split into a **portable core** and **thin platform adapters**. Everything that does
 not depend on a specific OS (models, import/export, routing, subscriptions, connection control,
-auto-reconnect, ViewModels) lives in plain `net10.0` libraries. The WPF project `Sp.App` and
-`Sp.Platform.Windows` are just one of the possible application "heads".
+auto-reconnect, ViewModels) lives in plain `net10.0` libraries. The WPF project `St.App` and
+`St.Platform.Windows` are just one of the possible application "heads".
 
 To get a macOS, iOS or Android version, write a **new UI head** and **platform adapters** without
 touching the business logic. iOS/Android also need their own `IVpnBackend` (a native tunnel instead of
-the `sp_client` child process).
+the `st_client` child process).
 
 ## 1. Layers and projects
 
 ```text
 ┌──────────────────────────── UI head (rewritten per platform) ─────────────────────────────────────┐
-│  Sp.App (WPF, Windows)      upcoming: MAUI / Avalonia / SwiftUI / Jetpack Compose       │
-│  XAML screens, tray, themes, dialogs, WPF implementations of Sp.Presentation.Services   │
+│  St.App (WPF, Windows)      upcoming: MAUI / Avalonia / SwiftUI / Jetpack Compose       │
+│  XAML screens, tray, themes, dialogs, WPF implementations of St.Presentation.Services   │
 └───────────────────────────────────────────────┬───────────────────────────────────────────────────┘
                                                 │
 ┌──────────────────────────── Platform-independent layer (net10.0) ────────────────────────────────┐
-│  Sp.Presentation   ViewModels, commands, IDialogService, IClipboardService,              │
+│  St.Presentation   ViewModels, commands, IDialogService, IClipboardService,              │
 │                             IShellLauncher, IThemeService, IAppLifecycle, PresentationServices   │
-│  Sp.AppLogic       ConnectionController: connect, reconnect, subscriptions,              │
+│  St.AppLogic       ConnectionController: connect, reconnect, subscriptions,              │
 │                             status, traffic, runtime state                                        │
-│  Sp.Desktop        DesktopVpnBackend: official engine process + local router            │
-│  Sp.Routing        SocksRouter: mixed HTTP/SOCKS5, UDP relay, rules                      │
-│  Sp.Engine         EngineRunner/EngineLocator: engine process launch, log parsing       │
-│  Sp.Core           models, DeepLink, TOML, subscriptions, rules, stores and CONTRACTS    │
-│                             (Sp.Core.Platform.*)                                         │
+│  St.Desktop        DesktopVpnBackend: official engine process + local router            │
+│  St.Routing        SocksRouter: mixed HTTP/SOCKS5, UDP relay, rules                      │
+│  St.Engine         EngineRunner/EngineLocator: engine process launch, log parsing       │
+│  St.Core           models, DeepLink, TOML, subscriptions, rules, stores and CONTRACTS    │
+│                             (St.Core.Platform.*)                                         │
 └───────────────────────────────────────────────┬───────────────────────────────────────────────────┘
                                                 │ contract implementations
 ┌──────────────────────────── Platform adapters ────────────────────────────────────────────────────┐
-│  Sp.Platform.Windows (net10.0-windows): DPAPI, WinINet, UAC, Registry, Wintun, TCP PID   │
-│  upcoming: Sp.Platform.Mac, .iOS, .Android, .Maui                                        │
+│  St.Platform.Windows (net10.0-windows): DPAPI, WinINet, UAC, Registry, Wintun, TCP PID   │
+│  upcoming: St.Platform.Mac, .iOS, .Android, .Maui                                        │
 └───────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
 | Project | TFM | Purpose |
 | --- | --- | --- |
-| `src/Sp.Core` | `net10.0` | Domain models, `sar://`/TOML/JSON codecs, rules and matcher, subscriptions, `AppState`, stores and all port interfaces in `Sp.Core.Platform` |
-| `src/Sp.Engine` | `net10.0` | Start/stop of the official engine process, release download, log parsing. OS specifics live in `IEnginePlatform` |
-| `src/Sp.Routing` | `net10.0` | Local mixed HTTP/SOCKS5 router, UDP relay, statistics |
-| `src/Sp.Desktop` | `net10.0` | `DesktopVpnBackend`/`DesktopVpnSession` and `ProcessEngineManager`: the "engine + router" bundle for desktop |
-| `src/Sp.AppLogic` | `net10.0` | `ConnectionController` — session orchestration, system proxy, auto-reconnect, ping, external IP |
-| `src/Sp.Presentation` | `net10.0` | `MainViewModel`, `DashboardViewModel`, `ServersViewModel`, `RoutingViewModel`, `LogsViewModel`, `SettingsViewModel`, editors, `PresentationServices` |
-| `src/Sp.Platform.Windows` | `net10.0-windows` | Windows adapters: `DpapiSecretProtector`, `WindowsSystemProxy`, `WindowsPrivilegeService`, `WindowsStartupService`, `WindowsProtocolService`, `WindowsProcessResolver`, `WindowsTrafficMeter`, `WindowsEnginePlatform` |
-| `src/Sp.App` | `net10.0-windows` | WPF head: XAML, converters, tray, WPF dialogs, `AppServices` (composition root) |
+| `src/St.Core` | `net10.0` | Domain models, `sar://`/TOML/JSON codecs, rules and matcher, subscriptions, `AppState`, stores and all port interfaces in `St.Core.Platform` |
+| `src/St.Engine` | `net10.0` | Start/stop of the official engine process, release download, log parsing. OS specifics live in `IEnginePlatform` |
+| `src/St.Routing` | `net10.0` | Local mixed HTTP/SOCKS5 router, UDP relay, statistics |
+| `src/St.Desktop` | `net10.0` | `DesktopVpnBackend`/`DesktopVpnSession` and `ProcessEngineManager`: the "engine + router" bundle for desktop |
+| `src/St.AppLogic` | `net10.0` | `ConnectionController` — session orchestration, system proxy, auto-reconnect, ping, external IP |
+| `src/St.Presentation` | `net10.0` | `MainViewModel`, `DashboardViewModel`, `ServersViewModel`, `RoutingViewModel`, `LogsViewModel`, `SettingsViewModel`, editors, `PresentationServices` |
+| `src/St.Platform.Windows` | `net10.0-windows` | Windows adapters: `DpapiSecretProtector`, `WindowsSystemProxy`, `WindowsPrivilegeService`, `WindowsStartupService`, `WindowsProtocolService`, `WindowsProcessResolver`, `WindowsTrafficMeter`, `WindowsEnginePlatform` |
+| `src/St.App` | `net10.0-windows` | WPF head: XAML, converters, tray, WPF dialogs, `AppServices` (composition root) |
 
-Dependencies only point downward. `Sp.AppLogic` knows nothing about `Sp.Desktop`,
+Dependencies only point downward. `St.AppLogic` knows nothing about `St.Desktop`,
 `Engine`, `Routing` or WPF — this is guarded by the architecture tests
-(`tests/Sp.Shared.Tests/ArchitectureTests.cs` in this repository).
+(`tests/St.Shared.Tests/ArchitectureTests.cs` in this repository).
 
 ## 2. Platform contracts
 
-All ports live in `src/Sp.Core/Platform`. These are the only places that have to be implemented
+All ports live in `src/St.Core/Platform`. These are the only places that have to be implemented
 for a new OS.
 
 | Contract | Purpose | Windows | macOS | iOS | Android |
 | --- | --- | --- | --- | --- | --- |
-| `IVpnBackend`, `IVpnSession` | Start/stop VPN, state events, traffic and rule counters | `DesktopVpnBackend` | `DesktopVpnBackend` **or** NetworkExtension | `NEPacketTunnelProvider` + embedded Sp library | `VpnService` + embedded Sp library |
-| `IAppPaths` | Where `settings.json`, `profiles.json`, `routing.json`, `state.json`, logs and runtime live | `AppPaths(%LocalAppData%\SpUI, engine\)` | `~/Library/Application Support/SpUI` | App container (`FileSystem.AppDataDirectory`) | `Context.FilesDir` |
+| `IVpnBackend`, `IVpnSession` | Start/stop VPN, state events, traffic and rule counters | `DesktopVpnBackend` | `DesktopVpnBackend` **or** NetworkExtension | `NEPacketTunnelProvider` + embedded St library | `VpnService` + embedded St library |
+| `IAppPaths` | Where `settings.json`, `profiles.json`, `routing.json`, `state.json`, logs and runtime live | `AppPaths(%LocalAppData%\StUI, engine\)` | `~/Library/Application Support/StUI` | App container (`FileSystem.AppDataDirectory`) | `Context.FilesDir` |
 | `ISecretProtector` | Encryption of passwords and subscription URLs at rest | `DpapiSecretProtector` | Keychain Services | Keychain (`kSecClassGenericPassword`) | Android Keystore / EncryptedSharedPreferences |
 | `ISystemProxy` | Enable/restore the system proxy in Proxy mode | `WindowsSystemProxy` (WinINet) | `networksetup`/SystemConfiguration | `UnsupportedSystemProxy` | `UnsupportedSystemProxy` |
 | `IProcessResolver` | Process-name routing rules | `WindowsProcessResolver` (TCP owner PID) | libproc / `nettop` (if needed) | `NullProcessResolver` | `NullProcessResolver` |
@@ -70,7 +70,7 @@ for a new OS.
 | `IEngineManager` | Engine discovery/download and engine info in settings | `ProcessEngineManager` + `WindowsEnginePlatform` | `ProcessEngineManager` with the macOS platform or an "embedded library" stub | "embedded in the app" stub | "embedded in the app" stub |
 | `IUiDispatcher` | Marshalling to the UI thread | `WpfUiDispatcher` | `MainThread.BeginInvokeOnMainThread` (MAUI) | `MainThread.BeginInvokeOnMainThread` | `MainThread.BeginInvokeOnMainThread` |
 
-UI-level contracts live in `Sp.Presentation.Services`:
+UI-level contracts live in `St.Presentation.Services`:
 
 - `IDialogService` — profile/rule/import editors, `Confirm`, `Info`, `OpenFile`/`SaveFile` with
   **neutral** `FilePickerFilter` values (no WPF syntax like `*.toml|*.toml`).
@@ -81,7 +81,7 @@ UI-level contracts live in `Sp.Presentation.Services`:
 
 ## 3. Key idea: `IVpnBackend` instead of the engine process
 
-`ConnectionController` does not start `sp_client` and does not bring up `SocksRouter` directly.
+`ConnectionController` does not start `st_client` and does not bring up `SocksRouter` directly.
 Instead it does:
 
 ```csharp
@@ -100,13 +100,13 @@ await session.StartAsync(ct);   // completes in the Connected state or throws
 
 Therefore:
 
-- **Windows / macOS (desktop)**: `Sp.Desktop.DesktopVpnBackend` writes the TOML, starts the
-  official `sp_client`, brings up `SocksRouter` in Proxy mode and exposes its statistics.
+- **Windows / macOS (desktop)**: `St.Desktop.DesktopVpnBackend` writes the TOML, starts the
+  official `st_client`, brings up `SocksRouter` in Proxy mode and exposes its statistics.
 - **iOS**: child processes are forbidden. Implement `IVpnSession` that passes the configuration to a
-  `NEPacketTunnelProvider` extension and runs Sp as an embedded Rust/C library (or over a
+  `NEPacketTunnelProvider` extension and runs St as an embedded Rust/C library (or over a
   socket to the extension). Take the `Connected/Recovering/WaitingForNetwork/Failed` events from the
   tunnel state and `Traffic` from the `NEPacketTunnelFlow` counters.
-- **Android**: implement `IVpnSession` on top of `VpnService` + the embedded Sp library.
+- **Android**: implement `IVpnSession` on top of `VpnService` + the embedded St library.
   `Traffic` comes from `VpnService`/`TrafficStats`; `Recovering`/`WaitingForNetwork` come from your own
   logic.
 - **macOS**: you can reuse `DesktopVpnBackend` (if the engine builds for macOS and spawning a process is
@@ -137,14 +137,14 @@ and `ProcessEngineManager`.
 
 1. Create a MAUI project targeting `net10.0-maccatalyst;net10.0-ios;net10.0-android` (and, if needed,
    a separate `net10.0-macos`/Avalonia project for an unpackaged macOS app).
-2. Reference **only the portable projects**: `Sp.Core`, `Sp.Engine`,
-   `Sp.Routing`, `Sp.Desktop` (only if the platform may spawn the engine process),
-   `Sp.AppLogic`, `Sp.Presentation`. Do not reference `Sp.Platform.Windows`
-   or `Sp.App`.
-3. Implement the adapters from the table in section 2 in a separate `Sp.Platform.<OS>`
+2. Reference **only the portable projects**: `St.Core`, `St.Engine`,
+   `St.Routing`, `St.Desktop` (only if the platform may spawn the engine process),
+   `St.AppLogic`, `St.Presentation`. Do not reference `St.Platform.Windows`
+   or `St.App`.
+3. Implement the adapters from the table in section 2 in a separate `St.Platform.<OS>`
    project. For iOS/Android implement `IVpnBackend`/`IVpnSession` on top of the native VPN API.
 4. In `MauiProgram.cs` or an equivalent, assemble `PresentationServices` (as in
-   `src/Sp.App/Services/AppServices.cs` of `sp-client-windows`):
+   `src/St.App/Services/AppServices.cs` of `st-client-windows`):
    ```csharp
    var paths = new AppPaths(FileSystem.AppDataDirectory, Path.Combine(AppContext.BaseDirectory, "engine"));
    paths.EnsureRoot();
@@ -157,7 +157,7 @@ and `ProcessEngineManager`.
    ```
 5. Build the XAML/Compose/SwiftUI screens around `MainViewModel`: five sections (`dashboard`,
    `servers`, `routing`, `logs`, `settings`), `CurrentPage`/`NavItems`, with the same bindings as in
-   `src/Sp.App/Views`. Icons: `NavItem.IconKey` (`dashboard`, `servers`, `routing`, `logs`,
+   `src/St.App/Views`. Icons: `NavItem.IconKey` (`dashboard`, `servers`, `routing`, `logs`,
    `settings`); `NavItem.Glyph` is WPF-only (Segoe MDL2). For charts use
    `DashboardViewModel.DownloadPoints`/`UploadPoints`.
 6. Dialogs: `IDialogService.EditProfile/EditRule/ImportConfig` open your pages/modal windows and return
@@ -178,7 +178,7 @@ and `ProcessEngineManager`.
 
 ## 6. Limitations and what has to be written by hand
 
-- **iOS/Android**: `DesktopVpnBackend` cannot be used; a native VPN backend and a Sp build for
+- **iOS/Android**: `DesktopVpnBackend` cannot be used; a native VPN backend and a St build for
   mobile architectures are required. Process rules and the system HTTP proxy are usually unavailable
   on mobile platforms — the UI already shows warnings for TUN mode.
 - **macOS**: if the app is distributed in a sandbox/App Store, spawning a separate binary and running
@@ -187,11 +187,11 @@ and `ProcessEngineManager`.
   `MessageDialog`, `ProfileEditorWindow`/`RuleEditorWindow`/`ImportWindow`, `Sparkline`, converters,
   `App.xaml.cs` (single-instance mutex/named pipe, `--screenshot`). None of this is needed by the
   business logic.
-- **Tests**: `dotnet test Sp.Shared.slnx` (75 tests) checks the core, router, engine,
+- **Tests**: `dotnet test St.Shared.slnx` (75 tests) checks the core, router, engine,
   subscriptions, `ConnectionController` and ViewModels on fake platforms, the end-to-end
   `DesktopVpnBackend` start with the fake engine, and the ban on WPF/WinForms/Windows dependencies in
   the portable assemblies. Windows-specific tests (DPAPI, system proxy, the official engine) live in
-  the `sp-client-windows` repository. For a new head it is enough to mirror `TestHarness` with your
+  the `st-client-windows` repository. For a new head it is enough to mirror `TestHarness` with your
   own adapters.
 - The machine that prepared this refactoring had no .NET MAUI workloads installed, so no MAUI project
   was added to the solution: all portable libraries build as `net10.0` and are covered by tests.

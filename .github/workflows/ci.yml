@@ -37,14 +37,14 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Restore
-        run: dotnet restore Sp.Shared.slnx
+        run: dotnet restore St.Shared.slnx
 
       - name: Build
-        run: dotnet build Sp.Shared.slnx -c Release --no-restore
+        run: dotnet build St.Shared.slnx -c Release --no-restore
 
       - name: Test
         run: >-
-          dotnet test Sp.Shared.slnx -c Release --no-build
+          dotnet test St.Shared.slnx -c Release --no-build
           --logger "trx;LogFileName=shared-tests-${{ matrix.os }}.trx"
           --results-directory artifacts/test-results
 
@@ -69,11 +69,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          pkg_version="1.2.0"
+          pkg_version="2.0.0"
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             pkg_version="${GITHUB_REF_NAME#v}"
           else
-            pkg_version="1.2.0-build.${GITHUB_RUN_NUMBER}"
+            pkg_version="2.0.0-build.${GITHUB_RUN_NUMBER}"
           fi
           mkdir -p artifacts/packages
           for project in src/*/*.csproj; do
@@ -83,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: github.event_name != 'pull_request'
         with:
-          name: sp-client-shared-packages
+          name: st-client-shared-packages
           path: |
             artifacts/packages/*.nupkg
             artifacts/packages/SHA256SUMS.txt
@@ -99,7 +99,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: sp-client-shared-packages
+          name: st-client-shared-packages
           path: artifacts/packages
       - name: Publish release
         env:
@@ -116,7 +116,7 @@ jobs:
             else
               gh release create "$tag" artifacts/packages/*.nupkg artifacts/packages/SHA256SUMS.txt \
                 --target "$SHA" \
-                --title "SarProto Shared Libraries $tag" \
+                --title "SarTun Shared Libraries $tag" \
                 --generate-notes \
                 --latest
             fi

@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>St.Presentation</RootNamespace>
+    <Description>UI-agnostic view models and view-service contracts shared by WPF, macOS, iOS and Android heads.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\St.Core\St.Core.csproj" />
+    <ProjectReference Include="..\St.AppLogic\St.AppLogic.csproj" />
+  </ItemGroup>
+
+</Project>
