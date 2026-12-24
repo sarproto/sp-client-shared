@@ -182,8 +182,8 @@ public sealed class ConnectionController : IAsyncDisposable
             LastWarnings = [];
             SetState(ConnectionState.Connecting, "Preparing…");
 
-            if (_currentProfile.Endpoint.Password.Length == 0)
-                _currentProfile.Endpoint.Password = profile.Endpoint.Password;
+            if (_currentProfile.Endpoint.DevicePrivateKey.Length == 0)
+                _currentProfile.Endpoint.DevicePrivateKey = profile.Endpoint.DevicePrivateKey;
 
             var subscriptionUpdated = false;
             if (!_currentProfile.Endpoint.HasStaticConnectionParameters)
@@ -466,6 +466,10 @@ public sealed class ConnectionController : IAsyncDisposable
             var counters = session?.Traffic ?? new VpnTrafficCounters();
             var up = counters.BytesUp;
             var down = counters.BytesDown;
+            if (counters.RttMs > 0)
+            {
+                lock (_statusGate) _latency = counters.RttMs;
+            }
 
             var now = DateTimeOffset.Now;
             var elapsed = Math.Max(0.2, (now - _lastStatsAt).TotalSeconds);

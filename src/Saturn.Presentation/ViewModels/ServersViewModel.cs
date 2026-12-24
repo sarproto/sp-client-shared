@@ -29,7 +29,7 @@ public sealed class ProfileItem : ObservableObject
     public string Host => Profile.Subtitle;
     public string Initial => Profile.Name is { Length: > 0 } ? Profile.Name[..1].ToUpperInvariant() : "S";
     public string Protocol => Profile.ProtocolBadge;
-    public string Tls => Profile.Endpoint.TlsProfile.ToDisplayName();
+    public string Tls => Profile.Endpoint.Stealth ? "Stealth" : "Standard";
     public bool HasSubscription => Profile.HasSubscription;
     public string Group => string.IsNullOrWhiteSpace(Profile.Group) ? "Ungrouped" : Profile.Group;
     public string SubscriptionText => Profile.HasSubscription ? "Subscription" : "Static key";

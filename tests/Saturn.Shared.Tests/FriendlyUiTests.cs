@@ -25,7 +25,7 @@ public class FriendlyUiTests
     {
         Assert.Contains("answer in time", Humanize.FriendlyError("Request timed out after 50s"));
         Assert.Contains("reach this server", Humanize.FriendlyError("Connection refused"));
-        Assert.Contains("login key", Humanize.FriendlyError("HTTP 401 Unauthorized"));
+        Assert.Contains("device key", Humanize.FriendlyError("HTTP 401 Unauthorized"));
         Assert.Contains("safety lock", Humanize.FriendlyError("TLS handshake failed"));
         Assert.Contains("Try Again", Humanize.FriendlyError(null));
     }

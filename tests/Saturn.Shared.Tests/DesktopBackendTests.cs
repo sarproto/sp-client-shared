@@ -41,9 +41,7 @@ public class DesktopBackendTests
             {
                 Hostname = "localhost",
                 Addresses = ["127.0.0.1:9"],
-                Username = "user",
-                Password = "pass",
-                SkipVerification = true,
+                DevicePrivateKey = Saturn.Core.Crypto.Ed25519.GenerateKeyPair().PrivateKeyHex,
                 HasIpv6 = false,
             },
         };

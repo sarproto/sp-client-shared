@@ -35,6 +35,8 @@ public sealed class VpnTrafficCounters
     public long RuleHitsProxy { get; init; }
     public long RuleHitsDirect { get; init; }
     public long RuleHitsBlocked { get; init; }
+    public int RttMs { get; init; }
+    public string ActiveTransport { get; init; } = "";
 }
 
 /// <summary>

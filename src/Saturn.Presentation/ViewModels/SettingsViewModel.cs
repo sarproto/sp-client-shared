@@ -258,11 +258,25 @@ public sealed class SettingsViewModel : ObservableObject
         set { _state.Settings.KillSwitch = value; _state.SaveSettings(); OnPropertyChanged(); }
     }
 
-    public bool PostQuantum
+    public bool StealthMode
     {
-        get => _state.Settings.PostQuantum;
-        set { _state.Settings.PostQuantum = value; _state.SaveSettings(); OnPropertyChanged(); }
+        get => _state.Settings.StealthMode;
+        set { _state.Settings.StealthMode = value; _state.SaveSettings(); OnPropertyChanged(); }
     }
+
+    public int DefaultTransportIndex
+    {
+        get => (int)_state.Settings.DefaultTransport;
+        set
+        {
+            _state.Settings.DefaultTransport = SaturnTransports.All[Math.Clamp(value, 0, SaturnTransports.All.Count - 1)];
+            _state.SaveSettings();
+            OnPropertyChanged();
+        }
+    }
+
+    public IReadOnlyList<string> TransportOptions { get; } =
+        SaturnTransports.All.Select(t => t.ToDisplayName()).ToList();
 
     public bool IsTunMode => _state.Settings.Mode == ConnectionMode.Tun;
     public bool IsProxyMode => _state.Settings.Mode == ConnectionMode.Proxy;
@@ -385,10 +399,10 @@ public sealed class SettingsViewModel : ObservableObject
 
     public bool RegisterProtocol
     {
-        get => _state.Settings.RegisterTtProtocol;
+        get => _state.Settings.RegisterSaturnProtocol;
         set
         {
-            _state.Settings.RegisterTtProtocol = value;
+            _state.Settings.RegisterSaturnProtocol = value;
             if (_protocol.IsSupported)
             {
                 try
@@ -494,8 +508,8 @@ public sealed class SettingsViewModel : ObservableObject
         {
             DownloadStatus = "Download error";
             AppLog.Error("engine", "Failed to download the engine", ex);
-            _dialogs.Info("Failed to download the engine", ex.Message +
-                "\n\nYou can download the archive manually from github.com/TrustTunnel/TrustTunnelClient/releases " +
+            _dialogs.Info("Failed to download saturn-client", ex.Message +
+                "\n\nYou can download the archive manually from github.com/saturn-vpn/saturn/releases " +
                 $"and specify the path to {_engineManager.ExecutableFileName}.");
         }
         finally
@@ -507,14 +521,12 @@ public sealed class SettingsViewModel : ObservableObject
     private void LocateEngine()
     {
         var fileName = _engineManager.ExecutableFileName;
-        var upstreamName = OperatingSystem.IsWindows() ? "trusttunnel_client.exe" : "trusttunnel_client";
         var path = _dialogs.OpenFile($"Select {fileName}", [FilePickerFilters.EngineExecutable(fileName)]);
         if (path == null) return;
         var chosen = Path.GetFileName(path);
-        if (!chosen.Equals(fileName, StringComparison.OrdinalIgnoreCase) &&
-            !chosen.Equals(upstreamName, StringComparison.OrdinalIgnoreCase))
+        if (!chosen.Equals(fileName, StringComparison.OrdinalIgnoreCase))
         {
-            _dialogs.Info("Invalid file", $"Select {fileName} or {upstreamName}.");
+            _dialogs.Info("Invalid file", $"Select {fileName}.");
             return;
         }
         EnginePath = path;
@@ -550,7 +562,8 @@ public sealed class SettingsViewModel : ObservableObject
         keep.CloseToTray = defaults.CloseToTray;
         keep.ShowNotifications = defaults.ShowNotifications;
         keep.KillSwitch = defaults.KillSwitch;
-        keep.PostQuantum = defaults.PostQuantum;
+        keep.StealthMode = defaults.StealthMode;
+        keep.DefaultTransport = defaults.DefaultTransport;
         keep.DetectExternalIp = defaults.DetectExternalIp;
         keep.AutoRefreshSubscriptions = defaults.AutoRefreshSubscriptions;
         keep.SubscriptionRefreshHours = defaults.SubscriptionRefreshHours;
@@ -566,7 +579,7 @@ public sealed class SettingsViewModel : ObservableObject
         keep.RouterUsername = defaults.RouterUsername;
         keep.RouterPassword = defaults.RouterPassword;
         keep.RouterPasswordEncrypted = defaults.RouterPasswordEncrypted;
-        keep.RegisterTtProtocol = defaults.RegisterTtProtocol;
+        keep.RegisterSaturnProtocol = defaults.RegisterSaturnProtocol;
         _state.SaveSettings();
         LaunchAtStartup = false;
         _theme.Apply(_state.Settings.Theme);
@@ -590,7 +603,7 @@ public sealed class SettingsViewModel : ObservableObject
         _refreshHoursText = _state.Settings.SubscriptionRefreshHours.ToString();
         Raise(nameof(ThemeIndex), nameof(LogLevelIndex), nameof(LaunchAtStartup), nameof(StartMinimized),
             nameof(MinimizeToTray), nameof(CloseToTray), nameof(ShowNotifications), nameof(AutoConnect),
-            nameof(AutoReconnect), nameof(DetectExternalIp), nameof(KillSwitch), nameof(PostQuantum),
+            nameof(AutoReconnect), nameof(DetectExternalIp), nameof(KillSwitch), nameof(StealthMode), nameof(DefaultTransportIndex),
             nameof(EnableSystemProxy), nameof(ProxyPortText), nameof(EnginePortText),
             nameof(AllowLanConnections), nameof(RouterUsername), nameof(RouterPassword),
             nameof(AutoRefreshSubscriptions), nameof(RefreshHoursText), nameof(MtuText),

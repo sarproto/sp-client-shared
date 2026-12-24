@@ -67,8 +67,7 @@ public class PresentationTests
         {
             Hostname = "vpn.example.com",
             Addresses = ["203.0.113.10:443"],
-            Username = "user",
-            Password = "pass",
+            DevicePrivateKey = Saturn.Core.Crypto.Ed25519.GenerateKeyPair().PrivateKeyHex,
         };
         var link = DeepLinkCodec.Encode(endpoint, "Pasted server");
         env.Clipboard.Text = link;
@@ -79,7 +78,7 @@ public class PresentationTests
 
         Assert.Equal(link, vm.Text);
         Assert.True(vm.IsValid);
-        Assert.Equal("saturn:// deep-link", vm.Kind);
+        Assert.Equal("saturn://v1 link", vm.Kind);
         Assert.Equal("Pasted server", vm.Result!.Profile.Name);
         Assert.Contains("vpn.example.com", vm.Preview);
     }

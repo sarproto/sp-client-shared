@@ -12,16 +12,17 @@ namespace Saturn.Tests;
 public class SubscriptionHttpTests
 {
     [Fact]
-    public async Task Fetches_Subscription_Over_Tls_With_Basic_Auth_And_SkipVerification()
+    public async Task Fetches_Subscription_Over_Tls_With_Basic_Auth_And_PinSha256()
     {
         using var cert = CreateCertificate();
-        await using var server = new HttpsSubscriptionServer(cert, """{"version":1,"hostname":"localhost","address":"127.0.0.1:8443","username":"u","password":"p","has_ipv6":true,"upstream_protocol":"http3","anti_dpi":false,"skip_verification":true,"name":"TLS Server","dns_upstreams":["1.1.1.1"]}""");
+        var pin = Convert.ToHexStringLower(SHA256.HashData(cert.RawData));
+        await using var server = new HttpsSubscriptionServer(cert, """{"version":1,"sni":"localhost","address":"127.0.0.1:8443","has_ipv6":true,"transport":"quic","stealth":true,"name":"TLS Server","dns":["1.1.1.1"]}""");
         var url = $"https://user:pass@localhost:{server.Port}/sub";
-        var current = new EndpointConfig { Hostname = "localhost", SkipVerification = true };
+        var current = new EndpointConfig { Hostname = "localhost", PinSha256 = pin };
         var result = await SubscriptionClient.FetchAsync(url, current);
-        Assert.Equal("localhost", result.Endpoint.Hostname);
+        Assert.Equal("localhost", result.Endpoint.EffectiveSni);
         Assert.Equal("127.0.0.1:8443", Assert.Single(result.Endpoint.Addresses));
-        Assert.Equal(UpstreamProtocol.Http3, result.Endpoint.UpstreamProtocol);
+        Assert.Equal(SaturnTransport.Quic, result.Endpoint.Transport);
         Assert.Equal("TLS Server", result.ServerName);
         Assert.Equal("Basic " + Convert.ToBase64String(Encoding.UTF8.GetBytes("user:pass")),
             server.LastAuthorization);
@@ -32,10 +33,10 @@ public class SubscriptionHttpTests
     public async Task Uses_Pinned_Certificate_When_Verification_Is_Not_Skipped()
     {
         using var cert = CreateCertificate();
-        await using var server = new HttpsSubscriptionServer(cert, """{"version":1,"hostname":"localhost","address":"127.0.0.1:8443","username":"u","password":"p","has_ipv6":true,"upstream_protocol":"http2","anti_dpi":false,"skip_verification":false}""");
+        await using var server = new HttpsSubscriptionServer(cert, """{"version":1,"sni":"localhost","address":"127.0.0.1:8443","has_ipv6":true,"transport":"tcp","stealth":true}""");
         var current = new EndpointConfig { Hostname = "localhost", Certificate = cert.ExportCertificatePem() };
         var result = await SubscriptionClient.FetchAsync($"https://u:p@localhost:{server.Port}/sub", current);
-        Assert.Equal("localhost", result.Endpoint.Hostname);
+        Assert.Equal("localhost", result.Endpoint.EffectiveSni);
         Assert.Null(result.ServerName);
     }
 
@@ -43,7 +44,7 @@ public class SubscriptionHttpTests
     public async Task Rejects_Untrusted_Certificate_By_Default()
     {
         using var cert = CreateCertificate();
-        await using var server = new HttpsSubscriptionServer(cert, """{"version":1,"hostname":"localhost","address":"127.0.0.1:8443","username":"u","password":"p","has_ipv6":true,"upstream_protocol":"http2","anti_dpi":false,"skip_verification":false}""");
+        await using var server = new HttpsSubscriptionServer(cert, """{"version":1,"sni":"localhost","address":"127.0.0.1:8443","has_ipv6":true,"transport":"auto","stealth":true}""");
         var current = new EndpointConfig { Hostname = "localhost" };
         await Assert.ThrowsAsync<SubscriptionException>(() =>
             SubscriptionClient.FetchAsync($"https://u:p@localhost:{server.Port}/sub", current));

@@ -28,11 +28,13 @@ public sealed class ProfileStore(IAppPaths paths, ISecretProtector secrets)
         var profiles = JsonStore.Load(paths.ProfilesFile, () => new List<Profile>());
         foreach (var profile in profiles)
         {
-            profile.Endpoint.Password = secrets.Unprotect(profile.PasswordEncrypted);
+            profile.Endpoint.DevicePrivateKey = secrets.Unprotect(profile.DevicePrivateKeyEncrypted);
+            profile.Endpoint.EnrollGrant = secrets.Unprotect(profile.EnrollGrantEncrypted);
             profile.Endpoint.SubscriptionUrl = secrets.Unprotect(profile.SubscriptionUrlEncrypted);
+            profile.Endpoint.EnsurePublicKeyDerived();
             profile.Endpoint.NormalizeAddresses();
             if (string.IsNullOrWhiteSpace(profile.Name))
-                profile.Name = profile.Endpoint.Hostname.Length > 0 ? profile.Endpoint.Hostname : "New server";
+                profile.Name = profile.Endpoint.EffectiveSni.Length > 0 ? profile.Endpoint.EffectiveSni : "New server";
         }
         return profiles;
     }
@@ -42,8 +44,10 @@ public sealed class ProfileStore(IAppPaths paths, ISecretProtector secrets)
         var list = profiles.ToList();
         foreach (var profile in list)
         {
-            profile.PasswordEncrypted = secrets.Protect(profile.Endpoint.Password);
+            profile.DevicePrivateKeyEncrypted = secrets.Protect(profile.Endpoint.DevicePrivateKey);
+            profile.EnrollGrantEncrypted = secrets.Protect(profile.Endpoint.EnrollGrant);
             profile.SubscriptionUrlEncrypted = secrets.Protect(profile.Endpoint.SubscriptionUrl);
+            profile.Endpoint.EnsurePublicKeyDerived();
             profile.UpdatedAt = DateTimeOffset.Now;
         }
         JsonStore.Save(paths.ProfilesFile, list);

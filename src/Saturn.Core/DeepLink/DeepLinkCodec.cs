@@ -1,5 +1,4 @@
-﻿using System.Numerics;
-using System.Text;
+﻿using Saturn.Core.Crypto;
 using Saturn.Core.Models;
 
 namespace Saturn.Core.DeepLink;
@@ -9,31 +8,20 @@ public sealed class DeepLinkException(string message) : Exception(message);
 public sealed record DeepLinkResult(EndpointConfig Endpoint, string? Name);
 
 /// <summary>
-/// Implements the Saturn <c>saturn://?</c> deep-link format, version 2
-/// (https://github.com/TrustTunnel/TrustTunnel/blob/master/DEEP_LINK.md).
+/// Canonical <c>saturn://v1?...#&lt;name&gt;</c> URI codec matching <c>saturn-core/src/uri.rs</c>.
+/// Accepts <c>saturn://</c> only.
 /// </summary>
 public static class DeepLinkCodec
 {
-    public const int MaxSupportedVersion = 2;
+    public const string SchemeV1 = "saturn://v1?";
+    public const string SchemeShort = "saturn://?";
 
-    private static readonly UTF8Encoding Utf8 = new(false);
-
-    public static bool LooksLikeDeepLink(string? text) =>
-        TryStripScheme(text?.TrimStart(), out _);
-
-    private static bool TryStripScheme(string? text, out string payload)
+    public static bool LooksLikeDeepLink(string? text)
     {
-        payload = "";
-        if (text == null) return false;
-        foreach (var prefix in new[] { "saturn://", "saturn://", "tt://" })
-        {
-            if (text.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                payload = text[prefix.Length..];
-                return true;
-            }
-        }
-        return false;
+        if (string.IsNullOrWhiteSpace(text)) return false;
+        var t = text.TrimStart();
+        return t.StartsWith(SchemeV1, StringComparison.OrdinalIgnoreCase)
+               || t.StartsWith(SchemeShort, StringComparison.OrdinalIgnoreCase);
     }
 
     public static EndpointConfig Decode(string uri) => DecodeResult(uri).Endpoint;
@@ -41,340 +29,148 @@ public static class DeepLinkCodec
     public static DeepLinkResult DecodeResult(string uri)
     {
         if (string.IsNullOrWhiteSpace(uri)) throw new DeepLinkException("Empty link");
-        uri = uri.Trim();
-        if (!TryStripScheme(uri, out var payload))
-            throw new DeepLinkException("The link must start with saturn://, saturn://, or tt://");
-        if (payload.StartsWith('?')) payload = payload[1..];
-        if (payload.Length == 0) throw new DeepLinkException("The link contains no data");
+        var trimmed = uri.Trim();
+        string afterScheme;
+        if (trimmed.StartsWith(SchemeV1, StringComparison.OrdinalIgnoreCase))
+            afterScheme = trimmed[SchemeV1.Length..];
+        else if (trimmed.StartsWith(SchemeShort, StringComparison.OrdinalIgnoreCase))
+            afterScheme = trimmed[SchemeShort.Length..];
+        else
+            throw new DeepLinkException("The link must start with saturn://v1? or saturn://?");
 
-        byte[] data;
-        try
+        var hashIdx = afterScheme.IndexOf('#');
+        var query = hashIdx >= 0 ? afterScheme[..hashIdx] : afterScheme;
+        var displayName = hashIdx >= 0 ? Uri.UnescapeDataString(afterScheme[(hashIdx + 1)..]) : null;
+        if (string.IsNullOrWhiteSpace(displayName)) displayName = null;
+
+        var endpoint = new EndpointConfig();
+        string? queryName = null;
+
+        foreach (var pair in query.Split('&', StringSplitOptions.RemoveEmptyEntries))
         {
-            payload = Uri.UnescapeDataString(payload).Replace('+', '-').Replace('/', '_');
-            payload = payload.TrimEnd('=');
-            var padded = payload + new string('=', (4 - payload.Length % 4) % 4);
-            data = Convert.FromBase64String(padded.Replace('-', '+').Replace('_', '/'));
-        }
-        catch (Exception ex)
-        {
-            throw new DeepLinkException("Failed to decode Base64url: " + ex.Message);
-        }
+            var eq = pair.IndexOf('=');
+            var key = (eq >= 0 ? pair[..eq] : pair).ToLowerInvariant();
+            var rawVal = eq >= 0 ? pair[(eq + 1)..] : "";
+            var val = Uri.UnescapeDataString(rawVal.Replace('+', ' '));
 
-        if (data.Length > 512 * 1024) throw new DeepLinkException("Data is too large");
-
-        var result = new EndpointConfig();
-        var position = 0;
-        int? version = null;
-        string? hostname = null;
-        string? username = null;
-        string? password = null;
-        string? displayName = null;
-        var addresses = new List<string>();
-        var certDer = new MemoryStream();
-
-        while (position < data.Length)
-        {
-            var tag = ReadVarInt(data, ref position);
-            var length = ReadVarInt(data, ref position);
-            if (length > int.MaxValue || position + (int)length > data.Length)
-                throw new DeepLinkException("Corrupted link structure");
-            var value = data.AsSpan(position, (int)length);
-            position += (int)length;
-
-            switch (tag)
+            switch (key)
             {
-                case 0x00:
-                    var ver = ReadVarInt(value);
-                    if (ver > int.MaxValue)
-                        throw new DeepLinkException($"Link version {ver} is not supported. Please update the application.");
-                    version = (int)ver;
+                case "addr":
+                case "address":
+                case "server":
+                    foreach (var item in val.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        endpoint.Addresses.Add(item);
                     break;
-                case 0x01:
-                    hostname = Utf8.GetString(value);
+                case "sni":
+                    endpoint.CustomSni = val.Trim();
+                    endpoint.Hostname = val.Trim();
                     break;
-                case 0x02:
-                    addresses.Add(Utf8.GetString(value));
-                    break;
-                case 0x03:
-                    result.CustomSni = Utf8.GetString(value);
-                    break;
-                case 0x04:
-                    result.HasIpv6 = ReadBool(value);
-                    break;
-                case 0x05:
-                    username = Utf8.GetString(value);
-                    break;
-                case 0x06:
-                    password = Utf8.GetString(value);
-                    break;
-                case 0x07:
-                    result.SkipVerification = ReadBool(value);
-                    break;
-                case 0x08:
-                    certDer.Write(value);
-                    break;
-                case 0x09:
-                    result.UpstreamProtocol = value.Length > 0 && value[0] == 0x02
-                        ? UpstreamProtocol.Http3
-                        : UpstreamProtocol.Http2;
-                    break;
-                case 0x0A:
-                    result.AntiDpi = ReadBool(value);
-                    break;
-                case 0x0B:
-                    result.ClientRandom = Utf8.GetString(value);
-                    break;
-                case 0x0C:
-                    displayName = Utf8.GetString(value);
-                    break;
-                case 0x0D:
-                    result.DnsUpstreams = ReadStringArray(value);
-                    break;
-                case 0x0E:
-                    result.SubscriptionUrl = Utf8.GetString(value);
-                    break;
-                case 0x0F:
-                    result.ClientRandomAuthKey = Utf8.GetString(value);
-                    break;
-                case 0x10:
-                    try
+                case "pin":
+                    if (!string.IsNullOrWhiteSpace(val))
                     {
-                        result.TlsProfile = TlsProfiles.FromDeepLinkNumber(value.Length > 0 ? value[0] : 0);
-                    }
-                    catch (ArgumentOutOfRangeException ex)
-                    {
-                        throw new DeepLinkException("Unsupported TLS profile id: " + ex.Message);
+                        if (!Ed25519.IsValidHex32(val))
+                            throw new DeepLinkException("Invalid SHA-256 certificate pin (expected 64 hex chars).");
+                        endpoint.PinSha256 = val.Trim().ToLowerInvariant();
                     }
                     break;
-                default:
-                    // Unknown tags are ignored for forward compatibility.
+                case "key":
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        if (!Ed25519.IsValidHex32(val))
+                            throw new DeepLinkException("Invalid Ed25519 device key (expected 64 hex chars).");
+                        endpoint.DevicePrivateKey = val.Trim().ToLowerInvariant();
+                    }
+                    break;
+                case "enroll":
+                    endpoint.EnrollGrant = val.Trim();
+                    break;
+                case "transport":
+                    if (!SaturnTransports.TryParse(val, out var tr))
+                        throw new DeepLinkException($"Unsupported transport '{val}' (expected auto, quic, or tcp).");
+                    endpoint.Transport = tr;
+                    break;
+                case "stealth":
+                    endpoint.Stealth = ParseBool(val, "stealth");
+                    break;
+                case "pad":
+                case "padding":
+                    endpoint.Padding = ParseBool(val, "pad");
+                    break;
+                case "dns":
+                    foreach (var d in val.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                        endpoint.DnsUpstreams.Add(d);
+                    break;
+                case "sub":
+                    if (!string.IsNullOrWhiteSpace(val))
+                    {
+                        if (!val.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+                            throw new DeepLinkException("The subscription URL must start with https://");
+                        endpoint.SubscriptionUrl = val.Trim();
+                    }
+                    break;
+                case "name":
+                    if (!string.IsNullOrWhiteSpace(val))
+                        queryName = val.Trim();
                     break;
             }
         }
 
-        if (version is > MaxSupportedVersion)
-            throw new DeepLinkException($"Link version {version} is not supported. Please update the application.");
+        displayName ??= queryName;
+        if (endpoint.Addresses.Count == 0 && string.IsNullOrWhiteSpace(endpoint.SubscriptionUrl))
+            throw new DeepLinkException("The link is missing required 'addr' or 'sub' parameter.");
 
-        if (!string.IsNullOrWhiteSpace(result.SubscriptionUrl) &&
-            !result.SubscriptionUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            throw new DeepLinkException("The subscription URL must start with https://");
-
-        if (string.IsNullOrWhiteSpace(hostname) || string.IsNullOrWhiteSpace(username) ||
-            string.IsNullOrWhiteSpace(password) || addresses.Count == 0)
-        {
-            if (string.IsNullOrWhiteSpace(result.SubscriptionUrl))
-                throw new DeepLinkException("The link is missing required connection parameters");
-        }
-
-        result.Hostname = hostname ?? "";
-        result.Addresses = addresses;
-        result.Username = username ?? "";
-        result.Password = password ?? "";
-        if (certDer.Length > 0) result.Certificate = DerToPemChain(certDer.ToArray());
-        result.NormalizeAddresses();
-        return new DeepLinkResult(result, displayName);
+        endpoint.NormalizeAddresses();
+        if (string.IsNullOrWhiteSpace(endpoint.Hostname) && endpoint.Addresses.Count > 0)
+            endpoint.Hostname = endpoint.ParsePrimaryAddress().Host;
+        endpoint.EnsurePublicKeyDerived();
+        return new DeepLinkResult(endpoint, displayName);
     }
 
     public static string Encode(EndpointConfig endpoint, string? displayName = null)
     {
-        using var payload = new MemoryStream();
+        if (endpoint.Addresses.Count == 0 && string.IsNullOrWhiteSpace(endpoint.SubscriptionUrl))
+            throw new DeepLinkException("Cannot encode a link without an address or subscription URL.");
 
-        var hasStatic = endpoint.HasStaticConnectionParameters;
-        var hasV2Fields = !string.IsNullOrWhiteSpace(endpoint.SubscriptionUrl) ||
-                          !string.IsNullOrWhiteSpace(endpoint.ClientRandomAuthKey) ||
-                          endpoint.TlsProfile != TlsProfile.Chrome;
-        var version = (!hasStatic || hasV2Fields) ? 2 : 1;
-        WriteField(payload, 0x00, WriteVarInt((ulong)version));
-
-        if (!string.IsNullOrWhiteSpace(endpoint.Hostname))
-            WriteField(payload, 0x01, Utf8.GetBytes(endpoint.Hostname));
-
-        foreach (var address in endpoint.Addresses)
-            WriteField(payload, 0x02, Utf8.GetBytes(address));
-
-        if (!string.IsNullOrWhiteSpace(endpoint.CustomSni))
-            WriteField(payload, 0x03, Utf8.GetBytes(endpoint.CustomSni));
-
-        WriteField(payload, 0x04, [endpoint.HasIpv6 ? (byte)1 : (byte)0]);
-
-        if (hasStatic)
+        var parts = new List<string>();
+        if (endpoint.Addresses.Count > 0)
+            parts.Add("addr=" + Uri.EscapeDataString(string.Join(",", endpoint.Addresses)));
+        var sni = endpoint.EffectiveSni;
+        if (!string.IsNullOrWhiteSpace(sni))
+            parts.Add("sni=" + Uri.EscapeDataString(sni));
+        if (!string.IsNullOrWhiteSpace(endpoint.PinSha256))
         {
-            WriteField(payload, 0x05, Utf8.GetBytes(endpoint.Username));
-            WriteField(payload, 0x06, Utf8.GetBytes(endpoint.Password));
+            if (!Ed25519.IsValidHex32(endpoint.PinSha256))
+                throw new DeepLinkException("Invalid SHA-256 certificate pin.");
+            parts.Add("pin=" + endpoint.PinSha256.Trim().ToLowerInvariant());
         }
-
-        if (endpoint.SkipVerification) WriteField(payload, 0x07, [1]);
-        if (!string.IsNullOrWhiteSpace(endpoint.Certificate))
+        if (!string.IsNullOrWhiteSpace(endpoint.DevicePrivateKey))
         {
-            var der = PemChainToDer(endpoint.Certificate);
-            if (der.Length > 0) WriteField(payload, 0x08, der);
+            if (!Ed25519.IsValidHex32(endpoint.DevicePrivateKey))
+                throw new DeepLinkException("Invalid Ed25519 device key.");
+            parts.Add("key=" + endpoint.DevicePrivateKey.Trim().ToLowerInvariant());
         }
+        if (!string.IsNullOrWhiteSpace(endpoint.EnrollGrant))
+            parts.Add("enroll=" + Uri.EscapeDataString(endpoint.EnrollGrant.Trim()));
 
-        WriteField(payload, 0x09, [(byte)(endpoint.UpstreamProtocol == UpstreamProtocol.Http3 ? 2 : 1)]);
-        if (endpoint.AntiDpi) WriteField(payload, 0x0A, [1]);
-        if (!string.IsNullOrWhiteSpace(endpoint.ClientRandom))
-            WriteField(payload, 0x0B, Utf8.GetBytes(endpoint.ClientRandom));
-        if (!string.IsNullOrWhiteSpace(displayName))
-            WriteField(payload, 0x0C, Utf8.GetBytes(displayName));
+        parts.Add("transport=" + endpoint.Transport.ToConfigValue());
+        parts.Add("stealth=" + (endpoint.Stealth ? "1" : "0"));
+        parts.Add("pad=" + (endpoint.Padding ? "1" : "0"));
+
         if (endpoint.DnsUpstreams.Count > 0)
-            WriteField(payload, 0x0D, WriteStringArray(endpoint.DnsUpstreams));
+            parts.Add("dns=" + Uri.EscapeDataString(string.Join(",", endpoint.DnsUpstreams)));
         if (!string.IsNullOrWhiteSpace(endpoint.SubscriptionUrl))
-            WriteField(payload, 0x0E, Utf8.GetBytes(endpoint.SubscriptionUrl));
-        if (!string.IsNullOrWhiteSpace(endpoint.ClientRandomAuthKey))
-            WriteField(payload, 0x0F, Utf8.GetBytes(endpoint.ClientRandomAuthKey));
-        if (endpoint.TlsProfile != TlsProfile.Chrome)
-            WriteField(payload, 0x10, [(byte)endpoint.TlsProfile]);
+            parts.Add("sub=" + Uri.EscapeDataString(endpoint.SubscriptionUrl.Trim()));
 
-        return "saturn://?" + Convert.ToBase64String(payload.ToArray())
-            .TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        var uri = SchemeV1 + string.Join("&", parts);
+        if (!string.IsNullOrWhiteSpace(displayName))
+            uri += "#" + Uri.EscapeDataString(displayName.Trim());
+        return uri;
     }
 
-    private static void WriteField(Stream stream, int tag, ReadOnlySpan<byte> value)
+    private static bool ParseBool(string value, string name) => value.Trim().ToLowerInvariant() switch
     {
-        WriteVarInt(stream, (ulong)tag);
-        WriteVarInt(stream, (ulong)value.Length);
-        stream.Write(value);
-    }
-
-    private static void WriteVarInt(Stream stream, ulong value)
-    {
-        Span<byte> buffer = stackalloc byte[8];
-        var length = VarIntLength(value);
-        for (var i = 0; i < length; i++)
-            buffer[i] = (byte)(value >> (8 * (length - 1 - i)));
-        var prefix = BitOperations.Log2((uint)length);
-        buffer[0] |= (byte)(prefix << 6);
-        stream.Write(buffer[..length]);
-    }
-
-    private static byte[] WriteVarInt(ulong value)
-    {
-        using var ms = new MemoryStream();
-        WriteVarInt(ms, value);
-        return ms.ToArray();
-    }
-
-    private static int VarIntLength(ulong value) => value switch
-    {
-        < 1UL << 6 => 1,
-        < 1UL << 14 => 2,
-        < 1UL << 30 => 4,
-        _ => 8,
+        "1" or "true" or "yes" or "on" => true,
+        "0" or "false" or "no" or "off" => false,
+        _ => throw new DeepLinkException($"Invalid boolean value '{value}' for '{name}'."),
     };
-
-    private static ulong ReadVarInt(ReadOnlySpan<byte> data, ref int position)
-    {
-        if (position >= data.Length) throw new DeepLinkException("Unexpected end of data");
-        var first = data[position++];
-        var length = 1 << (first >> 6);
-        if (position + length - 1 > data.Length) throw new DeepLinkException("Corrupted varint");
-        ulong value = (ulong)(first & 0x3F);
-        for (var i = 1; i < length; i++) value = (value << 8) | data[position++];
-        return value;
-    }
-
-    private static ulong ReadVarInt(ReadOnlySpan<byte> data)
-    {
-        var position = 0;
-        return ReadVarInt(data, ref position);
-    }
-
-    private static bool ReadBool(ReadOnlySpan<byte> value) => value.Length > 0 && value[0] != 0;
-
-    private static List<string> ReadStringArray(ReadOnlySpan<byte> value)
-    {
-        var result = new List<string>();
-        var position = 0;
-        while (position < value.Length)
-        {
-            var rawLength = ReadVarInt(value, ref position);
-            if (rawLength > int.MaxValue || position + (int)rawLength > value.Length)
-                throw new DeepLinkException("Corrupted string list");
-            var length = (int)rawLength;
-            result.Add(Utf8.GetString(value.Slice(position, length)));
-            position += length;
-        }
-        return result;
-    }
-
-    private static byte[] WriteStringArray(IEnumerable<string> values)
-    {
-        using var ms = new MemoryStream();
-        foreach (var value in values)
-        {
-            var bytes = Utf8.GetBytes(value);
-            WriteVarInt(ms, (ulong)bytes.Length);
-            ms.Write(bytes);
-        }
-        return ms.ToArray();
-    }
-
-    private static string DerToPemChain(byte[] der)
-    {
-        var builder = new StringBuilder();
-        var offset = 0;
-        while (offset < der.Length)
-        {
-            var length = ReadDerElementLength(der, offset, out var headerLength);
-            if (length <= 0 || headerLength <= 0 || length > der.Length - offset - headerLength)
-            {
-                builder.AppendLine("-----BEGIN CERTIFICATE-----");
-                builder.AppendLine(Convert.ToBase64String(der[offset..], Base64FormattingOptions.InsertLineBreaks));
-                builder.AppendLine("-----END CERTIFICATE-----");
-                break;
-            }
-            var cert = der.AsSpan(offset, headerLength + length);
-            builder.AppendLine("-----BEGIN CERTIFICATE-----");
-            builder.AppendLine(Convert.ToBase64String(cert.ToArray(), Base64FormattingOptions.InsertLineBreaks));
-            builder.AppendLine("-----END CERTIFICATE-----");
-            offset += headerLength + length;
-        }
-        return builder.ToString().TrimEnd();
-    }
-
-    private static int ReadDerElementLength(byte[] data, int offset, out int headerLength)
-    {
-        headerLength = 0;
-        if (offset + 2 > data.Length || data[offset] != 0x30) return -1;
-        var first = data[offset + 1];
-        if ((first & 0x80) == 0)
-        {
-            headerLength = 2;
-            return first;
-        }
-        var count = first & 0x7F;
-        if (count is 0 or > 4 || offset + 2 + count > data.Length) return -1;
-        var length = 0;
-        for (var i = 0; i < count; i++) length = (length << 8) | data[offset + 2 + i];
-        headerLength = 2 + count;
-        return length;
-    }
-
-    private static byte[] PemChainToDer(string pem)
-    {
-        using var ms = new MemoryStream();
-        var lines = pem.Replace("\r", "").Split('\n');
-        var inside = false;
-        var base64 = new StringBuilder();
-        foreach (var line in lines)
-        {
-            if (line.Contains("BEGIN CERTIFICATE", StringComparison.OrdinalIgnoreCase))
-            {
-                inside = true;
-                base64.Clear();
-                continue;
-            }
-            if (line.Contains("END CERTIFICATE", StringComparison.OrdinalIgnoreCase))
-            {
-                if (inside)
-                {
-                    try { ms.Write(Convert.FromBase64String(base64.ToString())); } catch { /* skip malformed */ }
-                }
-                inside = false;
-                continue;
-            }
-            if (inside) base64.Append(line.Trim());
-        }
-        return ms.ToArray();
-    }
 }

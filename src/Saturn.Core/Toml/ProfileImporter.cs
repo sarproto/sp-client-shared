@@ -1,10 +1,9 @@
 ﻿using Tomlyn;
 using Tomlyn.Model;
+using Saturn.Core.Crypto;
 using Saturn.Core.DeepLink;
 using Saturn.Core.Models;
-using Saturn.Core.Routing;
 using Saturn.Core.Subscriptions;
-using Saturn.Core.Utils;
 
 namespace Saturn.Core.Toml;
 
@@ -41,7 +40,7 @@ public static class ProfileImporter
             var link = DeepLinkCodec.DecodeResult(text);
             var profile = new Profile
             {
-                Name = FirstNonEmpty(nameHint, link.Name, link.Endpoint.Hostname, "Imported server"),
+                Name = FirstNonEmpty(nameHint, link.Name, link.Endpoint.EffectiveSni, "Imported server"),
                 Endpoint = link.Endpoint,
             };
             return new ImportResult
@@ -58,7 +57,7 @@ public static class ProfileImporter
             var endpoint = document.ApplyTo(new EndpointConfig());
             var profile = new Profile
             {
-                Name = FirstNonEmpty(nameHint, document.Name, document.Hostname, "Subscription"),
+                Name = FirstNonEmpty(nameHint, document.Name, document.Sni, "Subscription"),
                 Endpoint = endpoint,
             };
             return new ImportResult { Profile = profile, Kind = ImportKind.SubscriptionJson };
@@ -99,111 +98,65 @@ public static class ProfileImporter
         }
 
         var warnings = new List<string>();
-        TomlTable endpoint;
-        var hasEndpointTable = TryTable(model, "endpoint", out var endpointTable);
-        if (hasEndpointTable)
+        TomlTable server = TryTable(model, "server", out var serverTable) ? serverTable! : model;
+
+        var addresses = Arr(server, "addresses");
+        var sni = Str(server, "sni") ?? "";
+        var pin = Str(server, "pin_sha256") ?? "";
+        var deviceKey = Str(server, "device_key") ?? "";
+        var enroll = Str(server, "enroll_grant") ?? "";
+        var subUrl = Str(server, "subscription_url") ?? "";
+        var transportRaw = Str(server, "transport") ?? "auto";
+        if (!SaturnTransports.TryParse(transportRaw, out var transport))
         {
-            endpoint = endpointTable!;
+            warnings.Add($"Unknown transport \"{transportRaw}\"; defaulted to Auto.");
+            transport = SaturnTransport.Auto;
         }
-        else if (model.ContainsKey("hostname") || model.ContainsKey("addresses"))
-        {
-            endpoint = model;
-        }
-        else
-        {
-            throw new ConfigImportException("The file has no [endpoint] section or connection parameters");
-        }
+
+        if (!string.IsNullOrWhiteSpace(pin) && !Ed25519.IsValidHex32(pin))
+            throw new ConfigImportException("Invalid pin_sha256 (expected 64 hex characters).");
+        if (!string.IsNullOrWhiteSpace(deviceKey) && !Ed25519.IsValidHex32(deviceKey))
+            throw new ConfigImportException("Invalid device_key (expected 64 hex characters).");
 
         var config = new EndpointConfig
         {
-            Hostname = Str(endpoint, "hostname") ?? "",
-            Addresses = Arr(endpoint, "addresses"),
-            CustomSni = Str(endpoint, "custom_sni") ?? "",
-            HasIpv6 = Bool(endpoint, "has_ipv6") ?? true,
-            Username = Str(endpoint, "username") ?? "",
-            Password = Str(endpoint, "password") ?? "",
-            ClientRandom = Str(endpoint, "client_random") ?? "",
-            ClientRandomAuthKey = Str(endpoint, "client_random_auth_key") ?? "",
-            SkipVerification = Bool(endpoint, "skip_verification") ?? false,
-            Certificate = Str(endpoint, "certificate") ?? "",
-            AntiDpi = Bool(endpoint, "anti_dpi") ?? false,
-            DnsUpstreams = Arr(endpoint, "dns_upstreams"),
-            SubscriptionUrl = Str(endpoint, "subscription_url") ?? "",
+            Addresses = addresses,
+            Hostname = sni,
+            CustomSni = sni,
+            PinSha256 = pin.Trim().ToLowerInvariant(),
+            DevicePrivateKey = deviceKey.Trim().ToLowerInvariant(),
+            EnrollGrant = enroll.Trim(),
+            Transport = transport,
+            Stealth = Bool(server, "stealth") ?? true,
+            Padding = Bool(server, "padding") ?? true,
+            SubscriptionUrl = subUrl.Trim(),
         };
 
-        var protocolValue = Str(endpoint, "upstream_protocol") ?? "http2";
-        if (string.Equals(protocolValue, "auto", StringComparison.OrdinalIgnoreCase))
-        {
-            warnings.Add("Protocol auto was imported as HTTP/2.");
-            config.UpstreamProtocol = UpstreamProtocol.Http2;
-        }
-        else
-        {
-            config.UpstreamProtocol = UpstreamProtocols.Parse(protocolValue);
-        }
-
-        var tls = Str(endpoint, "tls_profile");
-        if (tls != null && !TlsProfiles.TryParseConfig(tls, out var tlsProfile))
-            warnings.Add($"Unknown TLS profile \"{tls}\" was replaced with Chrome.");
-        else
-            config.TlsProfile = TlsProfiles.ParseConfig(tls);
-
-        if (TryTable(endpoint, "subscription", out var subscription))
-        {
-            config.SubscriptionUrl = Str(subscription!, "url") ?? config.SubscriptionUrl;
-            config.SubscriptionLastFetchedAt = Str(subscription!, "last_fetched_at");
-        }
-
-        if (config.DnsUpstreams.Count == 0) config.DnsUpstreams = Arr(model, "dns_upstreams");
-
-        var tlsHostname = config.Hostname;
-        if (tlsHostname.Contains('|'))
-        {
-            // Endpoint exports sometimes use "sni|remote_id".
-            var parts = tlsHostname.Split('|', 2);
-            config.CustomSni = parts[0];
-            config.Hostname = parts[1];
-        }
-
-        if (string.IsNullOrWhiteSpace(config.Hostname) && string.IsNullOrWhiteSpace(config.SubscriptionUrl))
-            throw new ConfigImportException("The configuration does not specify a hostname");
-        if (config.Addresses.Count == 0 && string.IsNullOrWhiteSpace(config.SubscriptionUrl))
-            throw new ConfigImportException("The configuration does not specify a server address");
-        if ((string.IsNullOrWhiteSpace(config.Username) || string.IsNullOrWhiteSpace(config.Password)) &&
-            string.IsNullOrWhiteSpace(config.SubscriptionUrl))
-            throw new ConfigImportException("The configuration has no username or password");
-
-        config.NormalizeAddresses();
-
         ConnectionMode? mode = null;
-        if (model.ContainsKey("listener"))
+        if (TryTable(model, "listener", out var listener) && listener != null)
         {
-            if (TryTable(model, "listener", out var listener) && listener != null)
+            if (TryTable(listener, "tun", out var tun) && tun != null)
             {
-                if (listener.ContainsKey("tun")) mode = ConnectionMode.Tun;
-                else if (listener.ContainsKey("socks")) mode = ConnectionMode.Proxy;
+                if (Bool(tun, "enabled") == true) mode = ConnectionMode.Tun;
+                config.DnsUpstreams = Arr(tun, "dns");
+            }
+            if (mode == null && TryTable(listener, "socks", out var socks) && socks != null && Bool(socks, "enabled") == true)
+            {
+                mode = ConnectionMode.Proxy;
             }
         }
 
-        var rules = new List<RoutingRule>();
-        var isSelective = string.Equals(Str(model, "vpn_mode"), "selective", StringComparison.OrdinalIgnoreCase);
-        var exclusionAction = isSelective ? RuleAction.Proxy : RuleAction.Direct;
-        RuleAction? finalAction = model.ContainsKey("vpn_mode")
-            ? (isSelective ? RuleAction.Direct : RuleAction.Proxy)
-            : null;
-        foreach (var exclusion in Arr(model, "exclusions"))
-        {
-            var rule = ExclusionToRule(exclusion, exclusionAction);
-            if (rule != null) rules.Add(rule);
-        }
+        if (config.Addresses.Count == 0 && string.IsNullOrWhiteSpace(config.SubscriptionUrl))
+            throw new ConfigImportException("The TOML configuration must specify server addresses.");
 
-        if (model.ContainsKey("vpn_mode") && mode == ConnectionMode.Proxy)
-            warnings.Add("The vpn_mode/exclusions settings were saved as routing rules.");
+        config.NormalizeAddresses();
+        if (string.IsNullOrWhiteSpace(config.Hostname) && config.Addresses.Count > 0)
+            config.Hostname = config.ParsePrimaryAddress().Host;
+        config.EnsurePublicKeyDerived();
 
-        var displayName = Str(endpoint, "name");
         var profile = new Profile
         {
-            Name = FirstNonEmpty(nameHint, displayName, config.Hostname, "Imported server"),
+            Name = FirstNonEmpty(nameHint, Str(server, "name"), config.EffectiveSni, "Imported server"),
             Endpoint = config,
         };
 
@@ -211,23 +164,10 @@ public static class ProfileImporter
         {
             Profile = profile,
             Mode = mode,
-            FinalAction = finalAction,
-            Rules = rules,
             Warnings = warnings,
             Kind = ImportKind.Toml,
             NeedsSubscriptionFetch = !config.HasStaticConnectionParameters && !string.IsNullOrWhiteSpace(config.SubscriptionUrl),
         };
-    }
-
-    private static RoutingRule? ExclusionToRule(string exclusion, RuleAction action)
-    {
-        exclusion = exclusion.Trim();
-        if (exclusion.Length == 0) return null;
-        if (exclusion.StartsWith("*:", StringComparison.Ordinal))
-            return new RoutingRule { Target = RuleTargetType.Port, Value = exclusion[2..], Action = action, Name = "Exclusion: " + exclusion };
-        if (System.Net.IPAddress.TryParse(exclusion.Split('/')[0], out _))
-            return new RoutingRule { Target = RuleTargetType.IpCidr, Value = exclusion, Action = action, Name = "Exclusion: " + exclusion };
-        return new RoutingRule { Target = RuleTargetType.DomainSuffix, Value = exclusion, Action = action, Name = "Exclusion: " + exclusion };
     }
 
     public static string FirstNonEmpty(params string?[] values) =>

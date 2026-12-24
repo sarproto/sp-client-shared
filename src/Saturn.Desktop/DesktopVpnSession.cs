@@ -54,6 +54,8 @@ public sealed class DesktopVpnSession(
                     RuleHitsProxy = stats.ProxyHits,
                     RuleHitsDirect = stats.DirectHits,
                     RuleHitsBlocked = stats.BlockedHits,
+                    RttMs = _engine?.RttMs ?? 0,
+                    ActiveTransport = _engine?.ActiveTransport ?? "",
                 };
             }
             if (request.Mode == ConnectionMode.Tun)
@@ -61,8 +63,11 @@ public sealed class DesktopVpnSession(
                 var counters = trafficMeter.Read(request.Settings.TunDeviceName);
                 return new VpnTrafficCounters
                 {
-                    BytesUp = Math.Max(0, counters.Sent - _tunBaseUp),
-                    BytesDown = Math.Max(0, counters.Received - _tunBaseDown),
+                    BytesUp = Math.Max(0, _engine?.BytesUp > 0 ? _engine.BytesUp : counters.Sent - _tunBaseUp),
+                    BytesDown = Math.Max(0, _engine?.BytesDown > 0 ? _engine.BytesDown : counters.Received - _tunBaseDown),
+                    ActiveConnections = _engine?.ActiveStreams ?? 0,
+                    RttMs = _engine?.RttMs ?? 0,
+                    ActiveTransport = _engine?.ActiveTransport ?? "",
                 };
             }
             return new VpnTrafficCounters();
@@ -106,7 +111,7 @@ public sealed class DesktopVpnSession(
             }
 
             var config = ClientConfigWriter.Build(profile, settings, mode, settings.EngineSocksPort,
-                vpnMode, exclusions);
+                vpnMode, exclusions, includeDeviceKey: false);
             _configPath = Path.Combine(paths.Runtime, $"client-{profile.Id:N}.toml");
             AtomicFile.WriteAllText(_configPath, config.Toml);
 
@@ -114,7 +119,7 @@ public sealed class DesktopVpnSession(
             _engine.StateChanged += OnEngineStateChanged;
             _engine.ProcessExited += OnEngineProcessExited;
             await _engine.StartAsync(engineInfo.ExecutablePath, _configPath, engineInfo.WorkingDirectory,
-                cancellationToken).ConfigureAwait(false);
+                profile.Endpoint.DevicePrivateKey, cancellationToken).ConfigureAwait(false);
             await _engine.WaitForReadyAsync(TimeSpan.FromSeconds(30), cancellationToken).ConfigureAwait(false);
 
             if (mode == ConnectionMode.Proxy)
@@ -213,7 +218,7 @@ public sealed class DesktopVpnSession(
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new VpnSessionException(_lastError ??
-                "The server did not confirm the connection within 50 seconds. Check the address, username, password and certificate.");
+                "The server did not confirm the connection within 50 seconds. Check the address, SNI, certificate pin and device key.");
         }
         finally
         {

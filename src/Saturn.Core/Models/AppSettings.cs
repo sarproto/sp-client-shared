@@ -11,10 +11,10 @@ public enum AppTheme
 
 public enum ConnectionMode
 {
-    /// <summary>Official engine runs a TUN device and routes the whole system.</summary>
+    /// <summary>Saturn native engine runs a TUN device and routes the whole system.</summary>
     Tun = 0,
 
-    /// <summary>Official engine exposes SOCKS5; our rule router and the system proxy sit in front.</summary>
+    /// <summary>Saturn native engine exposes SOCKS5; our rule router and the system proxy sit in front.</summary>
     Proxy = 1,
 }
 
@@ -39,7 +39,8 @@ public sealed class AppSettings
     public bool ShowNotifications { get; set; } = true;
 
     public bool KillSwitch { get; set; }
-    public bool PostQuantum { get; set; } = true;
+    public SaturnTransport DefaultTransport { get; set; } = SaturnTransport.Auto;
+    public bool StealthMode { get; set; } = true;
     public bool DetectExternalIp { get; set; } = true;
     public bool AutoRefreshSubscriptions { get; set; } = true;
     public int SubscriptionRefreshHours { get; set; } = 24;
@@ -61,7 +62,7 @@ public sealed class AppSettings
     public bool AllowLanConnections { get; set; }
     public string RouterUsername { get; set; } = "";
     public string RouterPasswordEncrypted { get; set; } = "";
-    public bool RegisterTtProtocol { get; set; } = true;
+    public bool RegisterSaturnProtocol { get; set; } = true;
 
     [JsonIgnore]
     public string RouterPassword { get; set; } = "";

@@ -78,8 +78,18 @@ public static class Humanize
             return "The server didn't answer in time. Check your internet or try another server.";
         if (lower.Contains("refused") || lower.Contains("unreachable") || lower.Contains("no such host") || lower.Contains("dns"))
             return "Couldn't reach this server. Check your internet or pick a different location.";
-        if (lower.Contains("auth") || lower.Contains("401") || lower.Contains("403") || lower.Contains("password") || lower.Contains("unauthorized"))
-            return "The server didn't accept the login key. Please check your server link.";
+        if (lower.Contains("unknowndevice") || lower.Contains("not enrolled"))
+            return "This device key is not registered on the server. Add your public key in the panel.";
+        if (lower.Contains("badsignature"))
+            return "The device key signature was rejected. Check that your private key matches the registered public key.";
+        if (lower.Contains("quotaexceeded") || lower.Contains("quota"))
+            return "Your traffic quota or concurrent session limit has been reached.";
+        if (lower.Contains("expired"))
+            return "This device access or clock timestamp has expired.";
+        if (lower.Contains("policydenied") || lower.Contains("disabled"))
+            return "This device is currently disabled by the server policy.";
+        if (lower.Contains("auth") || lower.Contains("401") || lower.Contains("403") || lower.Contains("unauthorized"))
+            return "The server didn't accept the device key. Please check your server link.";
         if (lower.Contains("cert") || lower.Contains("tls") || lower.Contains("ssl") || lower.Contains("handshake"))
             return "Couldn't verify the server's safety lock. Ask for a fresh link or try another server.";
         if (lower.Contains("port") && (lower.Contains("use") || lower.Contains("busy") || lower.Contains("bind")))

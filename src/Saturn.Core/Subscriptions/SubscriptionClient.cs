@@ -4,30 +4,30 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Saturn.Core.Crypto;
 using Saturn.Core.Models;
 
 namespace Saturn.Core.Subscriptions;
 
 public sealed class SubscriptionException(string message) : Exception(message);
 
+/// <summary>Native SATURN v1.0 subscription JSON document.</summary>
 public sealed class SubscriptionDocument
 {
     [JsonPropertyName("version")] public int Version { get; set; }
-    [JsonPropertyName("hostname")] public string Hostname { get; set; } = "";
-    [JsonPropertyName("address")] public string Address { get; set; } = "";
-    [JsonPropertyName("username")] public string Username { get; set; } = "";
-    [JsonPropertyName("password")] public string Password { get; set; } = "";
-    [JsonPropertyName("has_ipv6")] public bool HasIpv6 { get; set; } = true;
-    [JsonPropertyName("upstream_protocol")] public string UpstreamProtocol { get; set; } = "http2";
-    [JsonPropertyName("anti_dpi")] public bool AntiDpi { get; set; }
-    [JsonPropertyName("skip_verification")] public bool SkipVerification { get; set; }
-    [JsonPropertyName("certificate")] public string? Certificate { get; set; }
-    [JsonPropertyName("custom_sni")] public string? CustomSni { get; set; }
-    [JsonPropertyName("client_random_prefix")] public string? ClientRandomPrefix { get; set; }
-    [JsonPropertyName("client_random_auth_key")] public string? ClientRandomAuthKey { get; set; }
-    [JsonPropertyName("tls_profile")] public string? TlsProfile { get; set; }
     [JsonPropertyName("name")] public string? Name { get; set; }
-    [JsonPropertyName("dns_upstreams")] public List<string>? DnsUpstreams { get; set; }
+    [JsonPropertyName("addresses")] public List<string>? Addresses { get; set; }
+    [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("sni")] public string Sni { get; set; } = "";
+    [JsonPropertyName("pin_sha256")] public string? PinSha256 { get; set; }
+    [JsonPropertyName("device_key")] public string? DeviceKey { get; set; }
+    [JsonPropertyName("enroll_grant")] public string? EnrollGrant { get; set; }
+    [JsonPropertyName("transport")] public string Transport { get; set; } = "auto";
+    [JsonPropertyName("stealth")] public bool Stealth { get; set; } = true;
+    [JsonPropertyName("padding")] public bool Padding { get; set; } = true;
+    [JsonPropertyName("has_ipv6")] public bool HasIpv6 { get; set; } = true;
+    [JsonPropertyName("dns")] public List<string>? Dns { get; set; }
+    [JsonPropertyName("certificate")] public string? Certificate { get; set; }
 
     public static SubscriptionDocument Parse(string json)
     {
@@ -54,41 +54,48 @@ public sealed class SubscriptionDocument
             throw new SubscriptionException("The subscription is missing the required field \"version\"");
         if (Version > 1)
             throw new SubscriptionException($"Subscription version {Version} is not supported. Please update the application.");
-        foreach (var (field, value) in new[]
-                 {
-                     ("hostname", Hostname), ("address", Address),
-                     ("username", Username), ("password", Password),
-                 })
-        {
-            if (string.IsNullOrWhiteSpace(value))
-                throw new SubscriptionException($"The subscription is missing the required field \"{field}\"");
-        }
-        var proto = UpstreamProtocol?.Trim().ToLowerInvariant();
-        if (proto is not ("http2" or "http3" or "auto"))
-            throw new SubscriptionException($"Unknown protocol \"{UpstreamProtocol}\"");
-        if (!string.IsNullOrWhiteSpace(TlsProfile) && !TlsProfiles.TryParseConfig(TlsProfile, out _))
-            throw new SubscriptionException($"Unknown TLS profile \"{TlsProfile}\"");
+
+        var addrs = EffectiveAddresses();
+        if (addrs.Count == 0)
+            throw new SubscriptionException("The subscription is missing server addresses");
+        if (!string.IsNullOrWhiteSpace(PinSha256) && !Ed25519.IsValidHex32(PinSha256))
+            throw new SubscriptionException("Invalid \"pin_sha256\" fingerprint (expected 64 hex chars)");
+        if (!string.IsNullOrWhiteSpace(DeviceKey) && !Ed25519.IsValidHex32(DeviceKey))
+            throw new SubscriptionException("Invalid \"device_key\" (expected 64 hex chars)");
+        if (!SaturnTransports.TryParse(Transport, out _))
+            throw new SubscriptionException($"Unknown transport \"{Transport}\"");
+    }
+
+    private List<string> EffectiveAddresses()
+    {
+        var list = new List<string>();
+        if (Addresses is { Count: > 0 }) list.AddRange(Addresses.Where(a => !string.IsNullOrWhiteSpace(a)));
+        if (!string.IsNullOrWhiteSpace(Address)) list.Add(Address.Trim());
+        return list;
     }
 
     public EndpointConfig ApplyTo(EndpointConfig existing)
     {
         var endpoint = existing.Clone();
-        endpoint.Hostname = Hostname;
-        endpoint.Addresses = [Address];
-        endpoint.Username = Username;
-        endpoint.Password = Password;
+        endpoint.Addresses = EffectiveAddresses();
+        if (!string.IsNullOrWhiteSpace(Sni))
+        {
+            endpoint.Hostname = Sni.Trim();
+            endpoint.CustomSni = Sni.Trim();
+        }
+        endpoint.PinSha256 = (PinSha256 ?? "").Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(DeviceKey))
+            endpoint.DevicePrivateKey = DeviceKey.Trim().ToLowerInvariant();
+        if (!string.IsNullOrWhiteSpace(EnrollGrant))
+            endpoint.EnrollGrant = EnrollGrant.Trim();
+        endpoint.Transport = SaturnTransports.Parse(Transport);
+        endpoint.Stealth = Stealth;
+        endpoint.Padding = Padding;
         endpoint.HasIpv6 = HasIpv6;
-        endpoint.UpstreamProtocol = UpstreamProtocols.Parse(UpstreamProtocol);
-        endpoint.AntiDpi = AntiDpi;
-        endpoint.SkipVerification = SkipVerification;
         endpoint.Certificate = Certificate ?? "";
-        endpoint.CustomSni = CustomSni ?? "";
-        endpoint.ClientRandom = ClientRandomPrefix ?? "";
-        endpoint.ClientRandomAuthKey = ClientRandomAuthKey ?? "";
-        endpoint.TlsProfile = TlsProfiles.ParseConfig(TlsProfile);
-        if (endpoint.DnsUpstreams.Count == 0 && DnsUpstreams is { Count: > 0 })
-            endpoint.DnsUpstreams = [.. DnsUpstreams];
+        if (Dns is { Count: > 0 }) endpoint.DnsUpstreams = [.. Dns];
         endpoint.NormalizeAddresses();
+        endpoint.EnsurePublicKeyDerived();
         endpoint.SubscriptionLastFetchedAt = DateTimeOffset.UtcNow.ToString("O");
         return endpoint;
     }
@@ -98,10 +105,6 @@ public sealed record SubscriptionFetchResult(EndpointConfig Endpoint, string? Se
 
 public sealed class SubscriptionClient
 {
-    /// <summary>Downloads and validates a subscription document.</summary>
-    /// <param name="url">HTTPS URL, optionally containing Basic Auth userinfo.</param>
-    /// <param name="current">Current endpoint parameters (used for pinning rules).</param>
-    /// <param name="proxy">Optional SOCKS5 proxy for the refresh request.</param>
     public static async Task<SubscriptionFetchResult> FetchAsync(string url, EndpointConfig current,
         string? proxy = null, CancellationToken cancellationToken = default)
     {
@@ -131,15 +134,19 @@ public sealed class SubscriptionClient
             AutomaticDecompression = DecompressionMethods.All,
             AllowAutoRedirect = false,
         };
-        var sameHost = string.Equals(uri.Host, current.Hostname, StringComparison.OrdinalIgnoreCase);
+        var sameHost = string.Equals(uri.Host, current.EffectiveSni, StringComparison.OrdinalIgnoreCase);
         List<X509Certificate2>? pinned = null;
-        if (sameHost && (current.SkipVerification || !string.IsNullOrWhiteSpace(current.Certificate)))
+        if (sameHost && (!string.IsNullOrWhiteSpace(current.PinSha256) || !string.IsNullOrWhiteSpace(current.Certificate)))
         {
             pinned = ParsePinnedCertificates(current.Certificate).ToList();
             handler.ServerCertificateCustomValidationCallback = (_, certificate, _, _) =>
             {
-                if (current.SkipVerification) return true;
                 if (certificate == null) return false;
+                if (!string.IsNullOrWhiteSpace(current.PinSha256))
+                {
+                    var hash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(certificate.RawData));
+                    return string.Equals(hash, current.PinSha256.Trim().ToLowerInvariant(), StringComparison.Ordinal);
+                }
                 return pinned.Any(p => p.RawData.AsSpan().SequenceEqual(certificate.RawData));
             };
         }
@@ -154,27 +161,16 @@ public sealed class SubscriptionClient
             Timeout = TimeSpan.FromSeconds(30),
             DefaultRequestHeaders =
             {
-                UserAgent = { new ProductInfoHeaderValue("Saturn", "1.2") },
+                UserAgent = { new ProductInfoHeaderValue("Saturn", "1.0") },
                 Accept = { new MediaTypeWithQualityHeaderValue("application/json") },
             },
         };
 
         try
         {
-        HttpResponseMessage response;
-        try
-        {
-            response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
-        {
-            throw new SubscriptionException("Failed to download the subscription: " + ex.Message);
-        }
-
-        using (response)
-        {
+            using var response = await client.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
-                throw new SubscriptionException("The subscription rejected the username or password (HTTP 401)");
+                throw new SubscriptionException("The subscription rejected the credentials (HTTP 401)");
             if (response.StatusCode == HttpStatusCode.Forbidden)
                 throw new SubscriptionException("The subscription is disabled on the server (HTTP 403)");
             if (!response.IsSuccessStatusCode)
@@ -185,6 +181,13 @@ public sealed class SubscriptionClient
             var endpoint = document.ApplyTo(current);
             return new SubscriptionFetchResult(endpoint, document.Name);
         }
+        catch (SubscriptionException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            throw new SubscriptionException("Failed to download the subscription: " + ex.Message);
         }
         finally
         {
@@ -209,10 +212,7 @@ public sealed class SubscriptionClient
                 var data = Convert.FromBase64String(match.Groups[1].Value.Trim());
                 result.Add(X509CertificateLoader.LoadCertificate(data));
             }
-            catch
-            {
-                // Ignore malformed blocks.
-            }
+            catch { /* skip malformed */ }
         }
         return result;
     }

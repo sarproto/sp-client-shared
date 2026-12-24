@@ -1,6 +1,6 @@
 using System.Diagnostics;
 using System.Text;
-using System.Text.RegularExpressions;
+using System.Text.Json;
 using Saturn.Core.Models;
 using Saturn.Core.Platform;
 using Saturn.Core.Utils;
@@ -13,64 +13,151 @@ public sealed class EngineLogLine
     public string Message { get; init; } = "";
     public string Raw { get; init; } = "";
     public string? Module { get; init; }
+    public string? EventType { get; init; }
+    public string? StateName { get; init; }
+    public string? Transport { get; init; }
+    public long BytesUp { get; init; }
+    public long BytesDown { get; init; }
+    public int ActiveStreams { get; init; }
+    public int RttMs { get; init; }
 }
 
 public static class EngineLogParser
 {
-    private static readonly Regex LineRegex = new(
-        @"^(?<date>\d{2}\.\d{2}\.\d{4})\s+(?<time>\d{2}:\d{2}:\d{2}\.\d+)\s+(?<level>TRACE|DEBUG|INFO|WARN|ERROR)\s+\[\d+\]\s+(?<message>.*)$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-
     public static EngineLogLine Parse(string raw)
     {
-        var match = LineRegex.Match(raw);
-        if (!match.Success)
+        var trimmed = (raw ?? "").Trim();
+        raw ??= "";
+        if (trimmed.StartsWith('{') && trimmed.EndsWith('}'))
         {
-            var fallbackLevel = raw.Contains("ERROR", StringComparison.OrdinalIgnoreCase) ? LogLevel.Error
-                : raw.Contains("WARN", StringComparison.OrdinalIgnoreCase) ? LogLevel.Warn
-                : raw.Contains("DEBUG", StringComparison.OrdinalIgnoreCase) ? LogLevel.Debug
-                : LogLevel.Info;
-            return new EngineLogLine { Level = fallbackLevel, Message = raw, Raw = raw };
+            try
+            {
+                using var doc = JsonDocument.Parse(trimmed);
+                var root = doc.RootElement;
+                if (root.TryGetProperty("event", out var evProp))
+                {
+                    var ev = evProp.GetString() ?? "";
+                    switch (ev)
+                    {
+                        case "state":
+                            var st = root.TryGetProperty("state", out var sp) ? sp.GetString() ?? "" : "";
+                            var tr = root.TryGetProperty("transport", out var tp) ? tp.GetString() : null;
+                            var dt = root.TryGetProperty("detail", out var dp) ? dp.GetString() : null;
+                            var msg = tr != null ? $"state={st} transport={tr}" : $"state={st}";
+                            if (!string.IsNullOrWhiteSpace(dt)) msg += $" ({dt})";
+                            return new EngineLogLine
+                            {
+                                Level = LogLevel.Info,
+                                Message = msg,
+                                Raw = raw,
+                                Module = "saturn",
+                                EventType = "state",
+                                StateName = st,
+                                Transport = tr,
+                            };
+                        case "listener":
+                            var kind = root.TryGetProperty("kind", out var kp) ? kp.GetString() ?? "" : "";
+                            var addr = root.TryGetProperty("addr", out var ap) ? ap.GetString() ?? "" : "";
+                            return new EngineLogLine
+                            {
+                                Level = LogLevel.Info,
+                                Message = $"{kind} listening on {addr}",
+                                Raw = raw,
+                                Module = kind.ToLowerInvariant(),
+                                EventType = "listener",
+                            };
+                        case "stats":
+                            return new EngineLogLine
+                            {
+                                Level = LogLevel.Trace,
+                                Message = "stats",
+                                Raw = raw,
+                                Module = "stats",
+                                EventType = "stats",
+                                BytesUp = root.TryGetProperty("bytes_up", out var bup) ? bup.GetInt64() : 0,
+                                BytesDown = root.TryGetProperty("bytes_down", out var bdn) ? bdn.GetInt64() : 0,
+                                ActiveStreams = root.TryGetProperty("active_streams", out var act) ? act.GetInt32() : 0,
+                                RttMs = root.TryGetProperty("rtt_ms", out var rtt) ? rtt.GetInt32() : 0,
+                                Transport = root.TryGetProperty("transport", out var str) ? str.GetString() : null,
+                            };
+                        case "auth_error":
+                            var reason = root.TryGetProperty("reason", out var rp) ? rp.GetString() ?? "" : "";
+                            var detail = root.TryGetProperty("detail", out var ed) ? ed.GetString() ?? "" : "";
+                            return new EngineLogLine
+                            {
+                                Level = LogLevel.Error,
+                                Message = $"Authentication rejected ({reason}): {detail}",
+                                Raw = raw,
+                                Module = "auth",
+                                EventType = "auth_error",
+                            };
+                        case "log":
+                            var lvlText = root.TryGetProperty("level", out var lp) ? lp.GetString() ?? "info" : "info";
+                            var lmsg = root.TryGetProperty("message", out var mp) ? mp.GetString() ?? "" : "";
+                            return new EngineLogLine
+                            {
+                                Level = lvlText.ToLowerInvariant() switch
+                                {
+                                    "error" => LogLevel.Error,
+                                    "warn" => LogLevel.Warn,
+                                    "debug" => LogLevel.Debug,
+                                    "trace" => LogLevel.Trace,
+                                    _ => LogLevel.Info,
+                                },
+                                Message = lmsg,
+                                Raw = raw,
+                                Module = "saturn",
+                                EventType = "log",
+                            };
+                    }
+                }
+            }
+            catch
+            {
+                // Fall through to plain text parser.
+            }
         }
 
-        var levelText = match.Groups["level"].Value;
-        var level = levelText switch
-        {
-            "TRACE" => LogLevel.Trace,
-            "DEBUG" => LogLevel.Debug,
-            "INFO" => LogLevel.Info,
-            "WARN" => LogLevel.Warn,
-            "ERROR" => LogLevel.Error,
-            _ => LogLevel.Info,
-        };
-        var message = match.Groups["message"].Value.Trim();
-        var module = message.Split(' ', 2)[0];
-        return new EngineLogLine { Level = level, Message = message, Raw = raw, Module = module };
+        var fallbackLevel = raw!.Contains("error", StringComparison.OrdinalIgnoreCase) ? LogLevel.Error
+            : raw.Contains("warn", StringComparison.OrdinalIgnoreCase) ? LogLevel.Warn
+            : raw.Contains("debug", StringComparison.OrdinalIgnoreCase) ? LogLevel.Debug
+            : LogLevel.Info;
+        return new EngineLogLine { Level = fallbackLevel, Message = raw, Raw = raw };
     }
 
     public static EngineSignal Detect(EngineLogLine line)
     {
-        var message = line.Message;
-        if (message.Contains("VPN_SS_CONNECTED", StringComparison.Ordinal))
-            return EngineSignal.Connected;
-        if (message.Contains("VPN_SS_CONNECTING", StringComparison.Ordinal))
-            return EngineSignal.Connecting;
-        if (message.Contains("VPN_SS_WAITING_RECOVERY", StringComparison.Ordinal) ||
-            message.Contains("VPN_SS_RECOVERING", StringComparison.Ordinal))
-            return EngineSignal.Recovering;
-        if (message.Contains("VPN_SS_WAITING_FOR_NETWORK", StringComparison.Ordinal))
-            return EngineSignal.WaitingForNetwork;
-        if (message.Contains("VPN_SS_DISCONNECTED", StringComparison.Ordinal))
-            return EngineSignal.Disconnected;
-
-        if (message.Contains("socks5_listener_start: Listening on", StringComparison.OrdinalIgnoreCase) ||
-            message.Contains("Client has been successfully prepared to run", StringComparison.Ordinal))
+        if (line.EventType == "state")
+        {
+            return line.StateName?.ToLowerInvariant() switch
+            {
+                "connecting" => EngineSignal.Connecting,
+                "connected" => EngineSignal.Connected,
+                "reconnecting" or "recovering" => EngineSignal.Recovering,
+                "waiting_for_network" => EngineSignal.WaitingForNetwork,
+                "disconnected" => EngineSignal.Disconnected,
+                "failed" => EngineSignal.Error,
+                _ => EngineSignal.None,
+            };
+        }
+        if (line.EventType == "listener")
             return EngineSignal.ListenerReady;
+        if (line.EventType == "auth_error")
+            return EngineSignal.Error;
 
-        if (message.Contains("Failed to ping location", StringComparison.Ordinal) ||
-            message.Contains("Failed to connect", StringComparison.OrdinalIgnoreCase) ||
-            message.Contains("AUTH_REQUIRED", StringComparison.Ordinal) ||
-            message.Contains("authentication", StringComparison.OrdinalIgnoreCase))
+        var message = line.Message;
+        if (message.Contains("state=connected", StringComparison.OrdinalIgnoreCase))
+            return EngineSignal.Connected;
+        if (message.Contains("state=connecting", StringComparison.OrdinalIgnoreCase))
+            return EngineSignal.Connecting;
+        if (message.Contains("state=reconnecting", StringComparison.OrdinalIgnoreCase))
+            return EngineSignal.Recovering;
+        if (message.Contains("state=disconnected", StringComparison.OrdinalIgnoreCase))
+            return EngineSignal.Disconnected;
+        if (message.Contains("listening on", StringComparison.OrdinalIgnoreCase))
+            return EngineSignal.ListenerReady;
+        if (message.Contains("auth_error", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("auth rejected", StringComparison.OrdinalIgnoreCase))
             return EngineSignal.Error;
 
         return EngineSignal.None;
@@ -104,7 +191,7 @@ public enum EngineState
 
 public sealed class EngineStartException(string message) : Exception(message);
 
-/// <summary>Supervises the official Saturn client process.</summary>
+/// <summary>Supervises the native SATURN v1.0 <c>saturn-client</c> process via structured JSON events.</summary>
 public sealed class EngineRunner : IAsyncDisposable
 {
     private readonly IEnginePlatform _platform;
@@ -120,6 +207,12 @@ public sealed class EngineRunner : IAsyncDisposable
     public int ProcessId => _process?.Id ?? 0;
     public string? LastError { get; private set; }
     public string ConfigPath { get; private set; } = "";
+    public string ActiveTransport { get; private set; } = "";
+    public long BytesUp { get; private set; }
+    public long BytesDown { get; private set; }
+    public int ActiveStreams { get; private set; }
+    public int RttMs { get; private set; }
+
     public event Action<EngineState>? StateChanged;
     public event Action<int>? ProcessExited;
     public event Action<EngineLogLine>? LogLine;
@@ -136,7 +229,7 @@ public sealed class EngineRunner : IAsyncDisposable
     }
 
     public async Task StartAsync(string executablePath, string configPath, string workingDirectory,
-        CancellationToken cancellationToken = default)
+        string? deviceKeyHex = null, CancellationToken cancellationToken = default)
     {
         if (IsRunning) throw new InvalidOperationException("The engine is already running");
         if (!File.Exists(executablePath))
@@ -147,6 +240,11 @@ public sealed class EngineRunner : IAsyncDisposable
         ConfigPath = configPath;
         _recentErrors.Clear();
         LastError = null;
+        ActiveTransport = "";
+        BytesUp = 0;
+        BytesDown = 0;
+        ActiveStreams = 0;
+        RttMs = 0;
         _ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         _readCts?.Dispose();
         _readCts = new CancellationTokenSource();
@@ -156,26 +254,31 @@ public sealed class EngineRunner : IAsyncDisposable
             FileName = executablePath,
             WorkingDirectory = workingDirectory,
             UseShellExecute = false,
+            RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             CreateNoWindow = true,
             StandardOutputEncoding = new UTF8Encoding(false),
             StandardErrorEncoding = new UTF8Encoding(false),
         };
-        startInfo.ArgumentList.Add("-c");
+        startInfo.ArgumentList.Add("--config");
         startInfo.ArgumentList.Add(configPath);
+        startInfo.ArgumentList.Add("--events");
+        startInfo.ArgumentList.Add("json");
+        startInfo.ArgumentList.Add("--stdin-shutdown");
         if (OperatingSystem.IsWindows()) startInfo.WindowStyle = ProcessWindowStyle.Hidden;
-        startInfo.Environment["RUST_BACKTRACE"] = "1";
+        if (!string.IsNullOrWhiteSpace(deviceKeyHex))
+            startInfo.Environment["SATURN_DEVICE_KEY"] = deviceKeyHex.Trim().ToLowerInvariant();
 
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         process.Exited += OnProcessExited;
         try
         {
-            if (!process.Start()) throw new EngineStartException("Failed to start the engine process");
+            if (!process.Start()) throw new EngineStartException("Failed to start saturn-client process");
         }
         catch (Exception ex) when (ex is not EngineStartException)
         {
-            throw new EngineStartException("Failed to start the engine: " + ex.Message);
+            throw new EngineStartException("Failed to start saturn-client: " + ex.Message);
         }
 
         lock (_gate)
@@ -183,7 +286,7 @@ public sealed class EngineRunner : IAsyncDisposable
             _process = process;
             SetState(EngineState.Starting);
         }
-        AppLog.Info("engine", $"Started {_platform.ExecutableName} (PID {process.Id}), configuration: {configPath}");
+        AppLog.Info("engine", $"Started {_platform.ExecutableName} (PID {process.Id})");
 
         _stderrTask = ReadStreamAsync(process.StandardError, "stderr", _readCts.Token);
         _stdoutTask = ReadStreamAsync(process.StandardOutput, "stdout", _readCts.Token);
@@ -200,8 +303,8 @@ public sealed class EngineRunner : IAsyncDisposable
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
-            throw new EngineStartException("The engine did not prepare the tunnel in time. " +
-                                           (LastError ?? "Check the server address and credentials."));
+            throw new EngineStartException("saturn-client did not become ready in time. " +
+                                           (LastError ?? "Check the server address, SNI, pin and device key."));
         }
     }
 
@@ -215,6 +318,20 @@ public sealed class EngineRunner : IAsyncDisposable
                 if (line == null) break;
                 if (line.Length == 0) continue;
                 var parsed = EngineLogParser.Parse(line);
+
+                if (parsed.EventType == "stats")
+                {
+                    BytesUp = parsed.BytesUp;
+                    BytesDown = parsed.BytesDown;
+                    ActiveStreams = parsed.ActiveStreams;
+                    if (parsed.RttMs > 0) RttMs = parsed.RttMs;
+                    if (!string.IsNullOrWhiteSpace(parsed.Transport)) ActiveTransport = parsed.Transport;
+                    continue;
+                }
+
+                if (!string.IsNullOrWhiteSpace(parsed.Transport))
+                    ActiveTransport = parsed.Transport;
+
                 if (parsed.Level == LogLevel.Error)
                 {
                     LastError = parsed.Message;
@@ -280,7 +397,7 @@ public sealed class EngineRunner : IAsyncDisposable
             SetState(EngineState.Failed);
             _ready?.TrySetException(new EngineStartException(LastError));
         }
-        AppLog.Info("engine", $"Engine process exited (code {exitCode})");
+        AppLog.Info("engine", $"saturn-client exited (code {exitCode})");
         ProcessExited?.Invoke(exitCode);
     }
 
@@ -304,15 +421,26 @@ public sealed class EngineRunner : IAsyncDisposable
         }
 
         SetState(EngineState.Stopping);
-        AppLog.Info("engine", "Stopping the engine…");
+        AppLog.Info("engine", "Stopping saturn-client…");
         var graceful = false;
-        try { graceful = _platform.TrySendInterrupt(process); } catch { /* fall back to termination */ }
+        try
+        {
+            await process.StandardInput.WriteLineAsync("{\"cmd\":\"stop\"}").ConfigureAwait(false);
+            await process.StandardInput.FlushAsync().ConfigureAwait(false);
+            process.StandardInput.Close();
+            graceful = true;
+        }
+        catch
+        {
+            try { graceful = _platform.TrySendInterrupt(process); } catch { /* fall back */ }
+        }
+
         if (graceful)
         {
-            var limit = timeout ?? TimeSpan.FromSeconds(5);
+            var limit = timeout ?? TimeSpan.FromSeconds(3);
             var deadline = DateTime.UtcNow + limit;
             while (DateTime.UtcNow < deadline && IsRunning)
-                await Task.Delay(150).ConfigureAwait(false);
+                await Task.Delay(100).ConfigureAwait(false);
         }
 
         if (IsRunning)
@@ -320,13 +448,10 @@ public sealed class EngineRunner : IAsyncDisposable
             try
             {
                 process.Kill(entireProcessTree: true);
-                using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+                using var wait = new CancellationTokenSource(TimeSpan.FromSeconds(3));
                 await process.WaitForExitAsync(wait.Token).ConfigureAwait(false);
             }
-            catch
-            {
-                // ignore
-            }
+            catch { /* ignore */ }
         }
 
         try { _readCts?.Cancel(); } catch { /* ignore */ }
@@ -342,7 +467,7 @@ public sealed class EngineRunner : IAsyncDisposable
         try { process.Dispose(); } catch { /* ignore */ }
         _process = null;
         SetState(EngineState.Stopped);
-        AppLog.Info("engine", "The engine has stopped");
+        AppLog.Info("engine", "saturn-client has stopped");
     }
 
     public async ValueTask DisposeAsync()

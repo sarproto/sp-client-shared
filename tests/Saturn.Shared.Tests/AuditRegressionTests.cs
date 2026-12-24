@@ -3,6 +3,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Saturn.AppLogic;
+using Saturn.Core.Crypto;
 using Saturn.Core.DeepLink;
 using Saturn.Core.Models;
 using Saturn.Core.Platform;
@@ -20,38 +21,33 @@ namespace Saturn.Shared.Tests;
 public sealed class AuditRegressionTests
 {
     [Fact]
-    public void DeepLink_Roundtrips_4Byte_VarInt_Large_Certificate()
+    public void DeepLink_Roundtrips_Pinned_Sha256_And_Transport()
     {
-        var largePem = "-----BEGIN CERTIFICATE-----\n" +
-                       Convert.ToBase64String(new byte[20_000]) +
-                       "\n-----END CERTIFICATE-----";
+        var (priv, pub) = Ed25519.GenerateKeyPair();
         var endpoint = new EndpointConfig
         {
             Hostname = "vpn.example.com",
+            CustomSni = "vpn.example.com",
             Addresses = ["198.51.100.10:443"],
-            Username = "alice",
-            Password = "secret",
-            Certificate = largePem,
-            TlsProfile = TlsProfile.Firefox,
+            DevicePrivateKey = priv,
+            PinSha256 = new string('a', 64),
+            Transport = SaturnTransport.Tcp,
+            Stealth = true,
+            Padding = true,
         };
-        var link = DeepLinkCodec.Encode(endpoint, "Large Cert");
+        var link = DeepLinkCodec.Encode(endpoint, "Pinned Node");
         var decoded = DeepLinkCodec.DecodeResult(link);
-        Assert.Equal("Large Cert", decoded.Name);
-        Assert.Equal("vpn.example.com", decoded.Endpoint.Hostname);
-        Assert.Equal(TlsProfile.Firefox, decoded.Endpoint.TlsProfile);
-        Assert.Contains("BEGIN CERTIFICATE", decoded.Endpoint.Certificate);
+        Assert.Equal("Pinned Node", decoded.Name);
+        Assert.Equal("vpn.example.com", decoded.Endpoint.EffectiveSni);
+        Assert.Equal(SaturnTransport.Tcp, decoded.Endpoint.Transport);
+        Assert.Equal(pub, decoded.Endpoint.DevicePublicKey);
     }
 
     [Fact]
-    public void DeepLink_Rejects_Unknown_TlsProfile_With_DeepLinkException()
+    public void DeepLink_Rejects_Unknown_Transport_With_DeepLinkException()
     {
-        using var ms = new MemoryStream();
-        ms.Write([0x00, 0x01, 0x02]); // version 2
-        ms.Write([0x0E, 0x13]); // subscription url (19 bytes)
-        ms.Write(Encoding.UTF8.GetBytes("https://a.example/s"));
-        ms.Write([0x10, 0x01, 0x7F]); // unknown TLS profile id
-        var b64 = Convert.ToBase64String(ms.ToArray()).TrimEnd('=').Replace('+', '-').Replace('/', '_');
-        Assert.Throws<DeepLinkException>(() => DeepLinkCodec.Decode("saturn://?" + b64));
+        Assert.Throws<DeepLinkException>(() =>
+            DeepLinkCodec.Decode("saturn://v1?addr=1.2.3.4:443&transport=wireguard"));
     }
 
     [Fact]
@@ -107,28 +103,29 @@ public sealed class AuditRegressionTests
     public void Subscription_Applies_Dns_When_Existing_Is_Empty()
     {
         var doc = SubscriptionDocument.Parse("""
-            {"version":1,"hostname":"vpn.example","address":"198.51.100.1:443","username":"u","password":"p",
-             "has_ipv6":true,"upstream_protocol":"auto","anti_dpi":false,"skip_verification":false,
-             "dns_upstreams":["tls://1.1.1.1"]}
+            {"version":1,"sni":"vpn.example","address":"198.51.100.1:443",
+             "has_ipv6":true,"transport":"auto","stealth":true,
+             "dns":["1.1.1.1"]}
             """);
         var applied = doc.ApplyTo(new EndpointConfig());
-        Assert.Equal(["tls://1.1.1.1"], applied.DnsUpstreams);
+        Assert.Equal(["1.1.1.1"], applied.DnsUpstreams);
     }
 
     [Fact]
-    public void ProfileImporter_Preserves_Selective_FinalAction()
+    public void ProfileImporter_Parses_Saturn_Server_Config()
     {
-        const string toml = """
-            vpn_mode = "selective"
-            exclusions = ["example.com"]
-            [endpoint]
-            hostname = "vpn.example"
+        var (priv, _) = Ed25519.GenerateKeyPair();
+        var toml = $"""
+            [server]
+            sni = "vpn.example"
             addresses = ["198.51.100.1:443"]
-            username = "u"
-            password = "p"
+            device_key = "{priv}"
+            transport = "quic"
+            stealth = true
             """;
         var result = ProfileImporter.Import(toml);
-        Assert.Equal(RuleAction.Direct, result.FinalAction);
+        Assert.Equal(SaturnTransport.Quic, result.Profile.Endpoint.Transport);
+        Assert.True(result.Profile.Endpoint.Stealth);
     }
 
     [Fact]
@@ -148,7 +145,7 @@ public sealed class AuditRegressionTests
     [Fact]
     public void FilePickerFilters_EngineExecutable_Formats_Unix_And_Windows_Cleanly()
     {
-        Assert.Equal("*.exe", FilePickerFilters.EngineExecutable("saturn_client.exe").Pattern.Split(';')[1]);
-        Assert.Equal("trusttunnel_client", FilePickerFilters.EngineExecutable("trusttunnel_client").Pattern);
+        Assert.Equal("*.exe", FilePickerFilters.EngineExecutable("saturn-client.exe").Pattern.Split(';')[1]);
+        Assert.Equal("saturn-client", FilePickerFilters.EngineExecutable("saturn-client").Pattern);
     }
 }

@@ -1,133 +1,92 @@
 ﻿using System.Text.Json.Serialization;
+using Saturn.Core.Crypto;
 
 namespace Saturn.Core.Models;
 
-/// <summary>TLS ClientHello fingerprint used by the Saturn engine.</summary>
-public enum TlsProfile
+/// <summary>Native SATURN v1.0 transport mode.</summary>
+public enum SaturnTransport
 {
-    Chrome = 0,
-    ChromeCanary = 1,
-    Safari = 2,
-    Firefox = 3,
-    OkHttp = 4,
-    OpenSsl = 5,
-    BoringSsl = 6,
+    /// <summary>Tries QUIC/H3 first and falls back automatically to TCP/TLS H2 if UDP is blocked.</summary>
+    Auto = 0,
+    Quic = 1,
+    Tcp = 2,
 }
 
-public static class TlsProfiles
+public static class SaturnTransports
 {
-    public static readonly IReadOnlyList<TlsProfile> All = Enum.GetValues<TlsProfile>();
+    public static readonly IReadOnlyList<SaturnTransport> All =
+        [SaturnTransport.Auto, SaturnTransport.Quic, SaturnTransport.Tcp];
 
-    public static string ToConfigValue(this TlsProfile profile) => profile switch
+    public static string ToConfigValue(this SaturnTransport t) => t switch
     {
-        TlsProfile.Chrome => "chrome",
-        TlsProfile.ChromeCanary => "chrome_canary",
-        TlsProfile.Safari => "safari",
-        TlsProfile.Firefox => "firefox",
-        TlsProfile.OkHttp => "okhttp",
-        TlsProfile.OpenSsl => "openssl",
-        TlsProfile.BoringSsl => "boringssl",
-        _ => "chrome",
+        SaturnTransport.Quic => "quic",
+        SaturnTransport.Tcp => "tcp",
+        _ => "auto",
     };
 
-    public static string ToDisplayName(this TlsProfile profile) => profile switch
+    public static string ToDisplayName(this SaturnTransport t) => t switch
     {
-        TlsProfile.Chrome => "Chrome",
-        TlsProfile.ChromeCanary => "Chrome Canary",
-        TlsProfile.Safari => "Safari",
-        TlsProfile.Firefox => "Firefox",
-        TlsProfile.OkHttp => "OkHttp",
-        TlsProfile.OpenSsl => "OpenSSL",
-        TlsProfile.BoringSsl => "BoringSSL (no masquerading)",
-        _ => profile.ToString(),
+        SaturnTransport.Quic => "QUIC (H3)",
+        SaturnTransport.Tcp => "TCP / TLS (H2)",
+        _ => "Auto (QUIC + TCP fallback)",
     };
 
-    public static TlsProfile ParseConfig(string? value) => value?.Trim().ToLowerInvariant() switch
+    public static SaturnTransport Parse(string? value) => value?.Trim().ToLowerInvariant() switch
     {
-        "chrome" => TlsProfile.Chrome,
-        "chrome_canary" or "chromecanary" => TlsProfile.ChromeCanary,
-        "safari" => TlsProfile.Safari,
-        "firefox" => TlsProfile.Firefox,
-        "okhttp" => TlsProfile.OkHttp,
-        "openssl" => TlsProfile.OpenSsl,
-        "boringssl" or "default" => TlsProfile.BoringSsl,
-        _ => TlsProfile.Chrome,
+        "quic" or "h3" or "udp" => SaturnTransport.Quic,
+        "tcp" or "tls" or "h2" => SaturnTransport.Tcp,
+        _ => SaturnTransport.Auto,
     };
 
-    public static bool TryParseConfig(string? value, out TlsProfile profile)
+    public static bool TryParse(string? value, out SaturnTransport transport)
     {
-        profile = TlsProfile.Chrome;
+        transport = SaturnTransport.Auto;
         if (string.IsNullOrWhiteSpace(value)) return false;
-        var normalized = value.Trim().ToLowerInvariant();
-        switch (normalized)
+        switch (value.Trim().ToLowerInvariant())
         {
-            case "chrome": profile = TlsProfile.Chrome; return true;
-            case "chrome_canary":
-            case "chromecanary":
-                profile = TlsProfile.ChromeCanary; return true;
-            case "safari": profile = TlsProfile.Safari; return true;
-            case "firefox": profile = TlsProfile.Firefox; return true;
-            case "okhttp": profile = TlsProfile.OkHttp; return true;
-            case "openssl": profile = TlsProfile.OpenSsl; return true;
-            case "boringssl":
-            case "default":
-                profile = TlsProfile.BoringSsl; return true;
-            default: return false;
+            case "auto": transport = SaturnTransport.Auto; return true;
+            case "quic":
+            case "h3":
+            case "udp":
+                transport = SaturnTransport.Quic; return true;
+            case "tcp":
+            case "tls":
+            case "h2":
+                transport = SaturnTransport.Tcp; return true;
+            default:
+                return false;
         }
     }
-
-    public static TlsProfile FromDeepLinkNumber(int value) => value switch
-    {
-        0 => TlsProfile.Chrome,
-        1 => TlsProfile.ChromeCanary,
-        2 => TlsProfile.Safari,
-        3 => TlsProfile.Firefox,
-        4 => TlsProfile.OkHttp,
-        5 => TlsProfile.OpenSsl,
-        6 => TlsProfile.BoringSsl,
-        _ => throw new ArgumentOutOfRangeException(nameof(value), value, "Unknown TLS profile id"),
-    };
 }
 
-public enum UpstreamProtocol
-{
-    Http2 = 0,
-    Http3 = 1,
-}
-
-public static class UpstreamProtocols
-{
-    public static string ToConfigValue(this UpstreamProtocol protocol) =>
-        protocol == UpstreamProtocol.Http3 ? "http3" : "http2";
-
-    public static string ToDisplayName(this UpstreamProtocol protocol) =>
-        protocol == UpstreamProtocol.Http3 ? "HTTP/3 (QUIC)" : "HTTP/2 (TLS)";
-
-    public static UpstreamProtocol Parse(string? value) =>
-        string.Equals(value?.Trim(), "http3", StringComparison.OrdinalIgnoreCase)
-            ? UpstreamProtocol.Http3
-            : UpstreamProtocol.Http2;
-}
-
-/// <summary>All connection parameters needed to reach a Saturn endpoint.</summary>
+/// <summary>All connection parameters needed to reach a SATURN v1.0 server.</summary>
 public sealed class EndpointConfig
 {
     public string Hostname { get; set; } = "";
     public List<string> Addresses { get; set; } = [];
     public string CustomSni { get; set; } = "";
     public bool HasIpv6 { get; set; } = true;
-    public string Username { get; set; } = "";
 
-    [JsonIgnore]
-    public string Password { get; set; } = "";
+    /// <summary>Pinned server TLS leaf certificate SHA-256 fingerprint (64 lowercase hex).</summary>
+    public string PinSha256 { get; set; } = "";
 
-    public string ClientRandom { get; set; } = "";
-    public string ClientRandomAuthKey { get; set; } = "";
-    public bool SkipVerification { get; set; }
+    /// <summary>Optional PEM certificate chain for subscription pinning or display.</summary>
     public string Certificate { get; set; } = "";
-    public UpstreamProtocol UpstreamProtocol { get; set; } = UpstreamProtocol.Http2;
-    public TlsProfile TlsProfile { get; set; } = TlsProfile.Chrome;
-    public bool AntiDpi { get; set; }
+
+    /// <summary>Per-device Ed25519 private key (64 hex chars). Never persisted unencrypted.</summary>
+    [JsonIgnore]
+    public string DevicePrivateKey { get; set; } = "";
+
+    /// <summary>Derived Ed25519 public key (64 hex chars) registered on the server.</summary>
+    public string DevicePublicKey { get; set; } = "";
+
+    /// <summary>Optional base64url one-use server-signed EnrollmentGrant.</summary>
+    [JsonIgnore]
+    public string EnrollGrant { get; set; } = "";
+
+    public SaturnTransport Transport { get; set; } = SaturnTransport.Auto;
+    public bool Stealth { get; set; } = true;
+    public bool Padding { get; set; } = true;
     public List<string> DnsUpstreams { get; set; } = [];
 
     [JsonIgnore]
@@ -138,10 +97,21 @@ public sealed class EndpointConfig
     public string PrimaryAddress => Addresses.FirstOrDefault() ?? "";
 
     public bool HasStaticConnectionParameters =>
-        !string.IsNullOrWhiteSpace(Hostname) &&
-        !string.IsNullOrWhiteSpace(Username) &&
-        !string.IsNullOrWhiteSpace(Password) &&
-        Addresses.Count > 0;
+        Addresses.Count > 0 && Ed25519.IsValidHex32(DevicePrivateKey);
+
+    public string EffectiveSni =>
+        !string.IsNullOrWhiteSpace(CustomSni) ? CustomSni.Trim()
+        : !string.IsNullOrWhiteSpace(Hostname) ? Hostname.Trim()
+        : "localhost";
+
+    public void EnsurePublicKeyDerived()
+    {
+        if (Ed25519.IsValidHex32(DevicePrivateKey))
+        {
+            try { DevicePublicKey = Ed25519.DerivePublicKeyHex(DevicePrivateKey); }
+            catch { /* leave unchanged */ }
+        }
+    }
 
     public EndpointConfig Clone() => new()
     {
@@ -149,15 +119,14 @@ public sealed class EndpointConfig
         Addresses = [.. Addresses],
         CustomSni = CustomSni,
         HasIpv6 = HasIpv6,
-        Username = Username,
-        Password = Password,
-        ClientRandom = ClientRandom,
-        ClientRandomAuthKey = ClientRandomAuthKey,
-        SkipVerification = SkipVerification,
+        PinSha256 = PinSha256,
         Certificate = Certificate,
-        UpstreamProtocol = UpstreamProtocol,
-        TlsProfile = TlsProfile,
-        AntiDpi = AntiDpi,
+        DevicePrivateKey = DevicePrivateKey,
+        DevicePublicKey = DevicePublicKey,
+        EnrollGrant = EnrollGrant,
+        Transport = Transport,
+        Stealth = Stealth,
+        Padding = Padding,
         DnsUpstreams = [.. DnsUpstreams],
         SubscriptionUrl = SubscriptionUrl,
         SubscriptionLastFetchedAt = SubscriptionLastFetchedAt,
@@ -187,7 +156,6 @@ public sealed class EndpointConfig
             if (close > 0) return address + ":" + defaultPort;
             return address;
         }
-        // Bare IPv6 (more than one colon) needs brackets.
         if (address.Count(c => c == ':') > 1) return "[" + address + "]:" + defaultPort;
         if (!address.Contains(':')) return address + ":" + defaultPort;
         return address;
@@ -196,7 +164,7 @@ public sealed class EndpointConfig
     public (string Host, int Port) ParsePrimaryAddress()
     {
         var address = PrimaryAddress;
-        if (string.IsNullOrWhiteSpace(address)) return (Hostname, 443);
+        if (string.IsNullOrWhiteSpace(address)) return (EffectiveSni, 443);
         if (address.StartsWith('['))
         {
             var close = address.IndexOf(']');
@@ -211,8 +179,6 @@ public sealed class EndpointConfig
         if (idx > 0 && int.TryParse(address[(idx + 1)..], out var parsedPort)) return (address[..idx], parsedPort);
         return (address, 443);
     }
-
-    public string EffectiveSni => string.IsNullOrWhiteSpace(CustomSni) ? Hostname : CustomSni;
 
     public string DisplayHost
     {
@@ -233,17 +199,31 @@ public sealed class Profile
     public string Notes { get; set; } = "";
     public EndpointConfig Endpoint { get; set; } = new();
 
-    /// <summary>Encrypted at rest; the live value is <see cref="Password"/>.</summary>
-    public string PasswordEncrypted { get; set; } = "";
+    /// <summary>Encrypted at rest; live value is <see cref="DevicePrivateKey"/>.</summary>
+    public string DevicePrivateKeyEncrypted { get; set; } = "";
+
+    /// <summary>Encrypted at rest; live value is <see cref="EnrollGrant"/>.</summary>
+    public string EnrollGrantEncrypted { get; set; } = "";
 
     /// <summary>Encrypted at rest because it may contain Basic Auth credentials.</summary>
     public string SubscriptionUrlEncrypted { get; set; } = "";
 
     [JsonIgnore]
-    public string Password
+    public string DevicePrivateKey
     {
-        get => Endpoint.Password;
-        set => Endpoint.Password = value;
+        get => Endpoint.DevicePrivateKey;
+        set
+        {
+            Endpoint.DevicePrivateKey = value;
+            Endpoint.EnsurePublicKeyDerived();
+        }
+    }
+
+    [JsonIgnore]
+    public string EnrollGrant
+    {
+        get => Endpoint.EnrollGrant;
+        set => Endpoint.EnrollGrant = value;
     }
 
     [JsonIgnore]
@@ -257,7 +237,12 @@ public sealed class Profile
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.Now;
     public bool HasSubscription => !string.IsNullOrWhiteSpace(SubscriptionUrl);
 
-    public string ProtocolBadge => Endpoint.UpstreamProtocol == UpstreamProtocol.Http3 ? "HTTP/3" : "HTTP/2";
+    public string ProtocolBadge => Endpoint.Transport switch
+    {
+        SaturnTransport.Quic => "SATURN · QUIC",
+        SaturnTransport.Tcp => "SATURN · TCP",
+        _ => "SATURN · AUTO",
+    };
 
     public string Subtitle
     {
@@ -275,7 +260,8 @@ public sealed class Profile
         Group = Group,
         Notes = Notes,
         Endpoint = Endpoint.Clone(),
-        PasswordEncrypted = PasswordEncrypted,
+        DevicePrivateKeyEncrypted = DevicePrivateKeyEncrypted,
+        EnrollGrantEncrypted = EnrollGrantEncrypted,
         SubscriptionUrlEncrypted = SubscriptionUrlEncrypted,
         CreatedAt = CreatedAt,
         UpdatedAt = UpdatedAt,

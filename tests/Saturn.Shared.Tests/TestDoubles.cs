@@ -329,8 +329,7 @@ internal sealed class TestHarness : IAsyncDisposable
             {
                 Hostname = "vpn.example.com",
                 Addresses = ["203.0.113.10:443"],
-                Username = "user",
-                Password = "secret-password",
+                DevicePrivateKey = Saturn.Core.Crypto.Ed25519.GenerateKeyPair().PrivateKeyHex,
             },
         };
         State.AddProfile(profile);

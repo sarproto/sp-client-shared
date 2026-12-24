@@ -1,17 +1,6 @@
-# Third-party notices
+# Third-Party Notices
 
-This repository contains only portable code (`net10.0`) and does not distribute engine binaries.
-Binaries of the official client and Wintun are shipped in the platform repositories
-(for example, `saturn-client-windows`).
+This repository contains portable .NET 10 libraries for SATURN VPN clients.
 
-## Tomlyn
-
-- Project: https://github.com/xoofx/Tomlyn
-- License: BSD-2-Clause
-- Used for parsing TOML configurations.
-
-## .NET
-
-- Project: https://github.com/dotnet/runtime
-- License: MIT
-- Runtime and base class libraries.
+- **Tomlyn** (BSD-2-Clause) — TOML parser used for reading SATURN client configuration files.
+- **Wintun** (MIT/Prebuilt binary license, distributed with Windows desktop builds) — WireGuard LLC virtual network driver for Windows TUN mode.

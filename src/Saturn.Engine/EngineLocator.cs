@@ -7,9 +7,8 @@ using Saturn.Core.Platform;
 namespace Saturn.Engine;
 
 /// <summary>
-/// Finds, validates and downloads the official Saturn client for the current
-/// <see cref="IEnginePlatform"/>. File-system locations come from <see cref="IAppPaths"/>,
-/// so the same code runs on every desktop host.
+/// Finds, validates and downloads the native SATURN v1.0 <c>saturn-client</c> binary for the
+/// current <see cref="IEnginePlatform"/>.
 /// </summary>
 public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
 {
@@ -100,12 +99,12 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
         CancellationToken cancellationToken = default)
     {
         paths.EnsureRoot();
-        progress?.Report((2, "Fetching latest version info…"));
+        progress?.Report((2, "Fetching latest Saturn release info…"));
         using var http = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
         http.DefaultRequestHeaders.UserAgent.ParseAdd("Saturn/1.0");
 
         var json = await http.GetStringAsync(
-            "https://api.github.com/repos/TrustTunnel/TrustTunnelClient/releases/latest", cancellationToken)
+            "https://api.github.com/repos/saturn-vpn/saturn/releases/latest", cancellationToken)
             .ConfigureAwait(false);
         using var document = JsonDocument.Parse(json);
         var tag = document.RootElement.GetProperty("tag_name").GetString() ?? "latest";
@@ -119,14 +118,14 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
             });
         if (asset.ValueKind == JsonValueKind.Undefined)
             throw new InvalidOperationException(
-                $"The latest release has no build for {platform.DownloadAssetMarker}");
+                $"The latest Saturn release has no build for {platform.DownloadAssetMarker}");
         var assetName = asset.GetProperty("name").GetString()!;
         var url = asset.GetProperty("browser_download_url").GetString()!;
         var size = asset.GetProperty("size").GetInt64();
         var archiveSuffix = assetName.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase) ? ".tar.gz" : ".zip";
 
-        var tempZip = Path.Combine(Path.GetTempPath(), "st-engine-" + Guid.NewGuid().ToString("N") + archiveSuffix);
-        progress?.Report((5, "Downloading the engine…"));
+        var tempZip = Path.Combine(Path.GetTempPath(), "saturn-engine-" + Guid.NewGuid().ToString("N") + archiveSuffix);
+        progress?.Report((5, "Downloading saturn-client…"));
         try
         {
             using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
@@ -148,7 +147,7 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
             }
 
             progress?.Report((92, "Extracting…"));
-            var extractDir = Path.Combine(Path.GetTempPath(), "st-engine-" + Guid.NewGuid().ToString("N"));
+            var extractDir = Path.Combine(Path.GetTempPath(), "saturn-engine-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(extractDir);
             try
             {
@@ -162,15 +161,15 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
                     using var gzip = new GZipStream(archive, CompressionMode.Decompress);
                     TarFile.ExtractToDirectory(gzip, extractDir, overwriteFiles: true);
                 }
-                var upstreamName = OperatingSystem.IsWindows() ? "trusttunnel_client.exe" : "trusttunnel_client";
+                var altName = OperatingSystem.IsWindows() ? "saturn-client.exe" : "saturn-client";
                 var exe = Directory.EnumerateFiles(extractDir, ExecutableName, SearchOption.AllDirectories).FirstOrDefault()
-                          ?? Directory.EnumerateFiles(extractDir, upstreamName, SearchOption.AllDirectories).FirstOrDefault()
-                          ?? throw new InvalidOperationException($"The archive does not contain {ExecutableName} or {upstreamName}");
+                          ?? Directory.EnumerateFiles(extractDir, altName, SearchOption.AllDirectories).FirstOrDefault()
+                          ?? throw new InvalidOperationException($"The archive does not contain {ExecutableName}");
                 var sourceDir = Path.GetDirectoryName(exe)!;
                 Directory.CreateDirectory(paths.Engine);
                 var targetExe = Path.Combine(paths.Engine, ExecutableName);
                 File.Copy(exe, targetExe, overwrite: true);
-                foreach (var file in new[] { "LICENSE.txt", "WINTUN_LICENSE.txt" }
+                foreach (var file in new[] { "LICENSE", "WINTUN_LICENSE.txt" }
                              .Concat(platform.RuntimeFiles).Distinct(StringComparer.OrdinalIgnoreCase))
                 {
                     var source = Path.Combine(sourceDir, file);
@@ -178,12 +177,12 @@ public sealed class EngineLocator(IAppPaths paths, IEnginePlatform platform)
                         File.Copy(source, Path.Combine(paths.Engine, file), overwrite: true);
                 }
                 if (!File.Exists(targetExe))
-                    throw new InvalidOperationException("Failed to install the engine");
+                    throw new InvalidOperationException("Failed to install saturn-client");
                 if (!OperatingSystem.IsWindows())
                 {
                     try
                     {
-                        File.SetUnixFileMode(Path.Combine(paths.Engine, ExecutableName),
+                        File.SetUnixFileMode(targetExe,
                             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
                             UnixFileMode.OtherRead | UnixFileMode.OtherExecute);

@@ -19,32 +19,32 @@ public class PersistenceTests
             state.Settings.RouterUsername = "router-user";
             state.Settings.RouterPassword = "router-password";
             state.SaveSettings();
-            state.AddProfile(new Profile
-            {
-                Name = "Encrypted",
-                Endpoint = new EndpointConfig
+                var (devPriv, _) = Saturn.Core.Crypto.Ed25519.GenerateKeyPair();
+                state.AddProfile(new Profile
                 {
-                    Hostname = "vpn.example.com",
-                    Addresses = ["203.0.113.10:443"],
-                    Username = "user",
-                    Password = "profile-password",
-                    SubscriptionUrl = "https://user:pass@vpn.example.com/sub",
-                },
-            });
+                    Name = "Encrypted",
+                    Endpoint = new EndpointConfig
+                    {
+                        Hostname = "vpn.example.com",
+                        Addresses = ["203.0.113.10:443"],
+                        DevicePrivateKey = devPriv,
+                        SubscriptionUrl = "https://user:pass@vpn.example.com/sub",
+                    },
+                });
 
-            var settingsJson = File.ReadAllText(paths.SettingsFile);
-            var profilesJson = File.ReadAllText(paths.ProfilesFile);
-            Assert.DoesNotContain("router-password", settingsJson);
-            Assert.DoesNotContain("profile-password", profilesJson);
-            Assert.DoesNotContain("user:pass", profilesJson);
-            Assert.Contains("plain1:", profilesJson);
+                var settingsJson = File.ReadAllText(paths.SettingsFile);
+                var profilesJson = File.ReadAllText(paths.ProfilesFile);
+                Assert.DoesNotContain("router-password", settingsJson);
+                Assert.DoesNotContain(devPriv, profilesJson);
+                Assert.DoesNotContain("user:pass", profilesJson);
+                Assert.Contains("plain1:", profilesJson);
 
-            var reloaded = new AppState(paths, protector);
-            Assert.Equal("router-password", reloaded.Settings.RouterPassword);
-            var profile = Assert.Single(reloaded.Profiles);
-            Assert.Equal("profile-password", profile.Password);
-            Assert.Equal("https://user:pass@vpn.example.com/sub", profile.SubscriptionUrl);
-            Assert.Equal(profile.Id, reloaded.Settings.LastProfileId);
+                var reloaded = new AppState(paths, protector);
+                Assert.Equal("router-password", reloaded.Settings.RouterPassword);
+                var profile = Assert.Single(reloaded.Profiles);
+                Assert.Equal(devPriv, profile.DevicePrivateKey);
+                Assert.Equal("https://user:pass@vpn.example.com/sub", profile.SubscriptionUrl);
+                Assert.Equal(profile.Id, reloaded.Settings.LastProfileId);
         }
         finally
         {
