@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Saturn.Desktop</RootNamespace>
+    <Description>Desktop VPN backend: official Saturn engine process plus the rule-based local SOCKS/HTTP router.</Description>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Saturn.Core\Saturn.Core.csproj" />
+    <ProjectReference Include="..\Saturn.Engine\Saturn.Engine.csproj" />
+    <ProjectReference Include="..\Saturn.Routing\Saturn.Routing.csproj" />
+  </ItemGroup>
+
+</Project>

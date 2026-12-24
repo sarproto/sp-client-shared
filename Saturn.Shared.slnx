@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Saturn.Core/Saturn.Core.csproj" />
+    <Project Path="src/Saturn.Engine/Saturn.Engine.csproj" />
+    <Project Path="src/Saturn.Routing/Saturn.Routing.csproj" />
+    <Project Path="src/Saturn.Desktop/Saturn.Desktop.csproj" />
+    <Project Path="src/Saturn.AppLogic/Saturn.AppLogic.csproj" />
+    <Project Path="src/Saturn.Presentation/Saturn.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Saturn.FakeEngine/Saturn.FakeEngine.csproj" />
+    <Project Path="tests/Saturn.Shared.Tests/Saturn.Shared.Tests.csproj" />
+  </Folder>
+</Solution>

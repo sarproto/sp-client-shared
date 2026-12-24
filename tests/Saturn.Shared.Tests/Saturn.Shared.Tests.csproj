@@ -1,0 +1,38 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="coverlet.collector" Version="6.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Saturn.Core\Saturn.Core.csproj" />
+    <ProjectReference Include="..\..\src\Saturn.Engine\Saturn.Engine.csproj" />
+    <ProjectReference Include="..\..\src\Saturn.Routing\Saturn.Routing.csproj" />
+    <ProjectReference Include="..\..\src\Saturn.Desktop\Saturn.Desktop.csproj" />
+    <ProjectReference Include="..\..\src\Saturn.AppLogic\Saturn.AppLogic.csproj" />
+    <ProjectReference Include="..\..\src\Saturn.Presentation\Saturn.Presentation.csproj" />
+    <ProjectReference Include="..\Saturn.FakeEngine\Saturn.FakeEngine.csproj" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+
+  <Target Name="CopyFakeEngine" AfterTargets="Build">
+    <ItemGroup>
+      <FakeEngineFiles Include="..\Saturn.FakeEngine\bin\$(Configuration)\net10.0\FakeSaturnEngine.*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(FakeEngineFiles)" DestinationFolder="$(OutDir)fakeengine" SkipUnchangedFiles="true" />
+  </Target>
+
+  <ItemGroup>
+    <Using Include="Xunit" />
+  </ItemGroup>
+
+</Project>
